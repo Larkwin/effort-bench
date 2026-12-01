@@ -4,12 +4,12 @@
 // Contestants live under `models:`. A model that only judges can be declared under `judges:` with the
 // same fields. Every entry may name a `provider:`; it defaults to "anthropic", the only one implemented
 // so far (see src/providers/ and docs/providers.md).
-import { shortModel } from "./config.mjs";
+import { shortModel, withRoute } from "./config.mjs";
 
 export function knownModels(cfg) {
   const list = [...(cfg.models || []), ...(cfg.judges || [])];
   if (cfg.judge?.model && !list.some((m) => m.id === cfg.judge.model)) list.push({ id: cfg.judge.model, price: cfg.judge.price });
-  return list.map((m) => ({ provider: "anthropic", label: m.label || m.id, ...m, short: shortModel(m.id) }));
+  return list.map((m) => ({ provider: "anthropic", label: m.label || m.id, ...(m.route ? m : withRoute(m, cfg._routes || {})), short: shortModel(m.id) }));
 }
 
 export function resolveModel(cfg, name) {

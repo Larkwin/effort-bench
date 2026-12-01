@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { loadRoutes, routeFor, scrubber } from "../src/routes.mjs";
+
+const FIXTURE = fileURLToPath(new URL("./fixtures/routes.test.yaml", import.meta.url));
+const table = loadRoutes(FIXTURE);
+
+test("a model with no entry uses the built-in anthropic route", () => {
+  const r = routeFor("claude-opus-5-5", loadRoutes("/nonexistent/routes.yaml"));
+  assert.equal(r.kind, "anthropic");
+  assert.equal(r.name, "anthropic");
+  assert.equal(r.keyEnv, "ANTHROPIC_API_KEY");
+  assert.equal(r.id, "claude-opus-5-5");
+  assert.equal(r.baseUrl, null);
+});
+
+test("a mapped model resolves to its route, id and overrides", () => {
+  const r = routeFor("gpt-x", table);
+  assert.equal(r.kind, "openai-compatible");
+  assert.equal(r.name, "host-a");
+  assert.equal(r.baseUrl, "http://127.0.0.1:8788/v1");
+  assert.equal(r.keyEnv, "TEST_ROUTE_KEY");
+  assert.equal(r.id, "vendor.gpt-x");
+  assert.equal(r.maxTokens, 9000);
+  assert.deepEqual(r.extra, { foo: 1 });
+  assert.deepEqual(r.price, { input: 1, output: 2 });
+});
+
+test("a model naming an unknown route is an error", () => {
+  assert.throws(() => routeFor("gpt-y", table), /Unknown route "nope" for gpt-y/);
+});
+
+test("the scrubber replaces route hosts and listed terms", () => {
+  assert.equal(scrubber(table)("failed on 127.0.0.1:8788 via Acme Cloud"), "failed on [host] via [host]");
+});

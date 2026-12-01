@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import path from "node:path";
 import { loadConfig, plannedRuns, runState, existingRuns } from "./config.mjs";
 import { runGenerate, generationBatchHandler, measuredAverages, client } from "./generate.mjs";
@@ -8,7 +9,7 @@ import { runJudge, judgeBatchHandler } from "./judge.mjs";
 import { runPairwise, pairwiseBatchHandler, summarize as pairwiseSummary, compareJudges } from "./pairwise.mjs";
 import { buildReport, serve } from "./report.mjs";
 import { buildDemoRuns, demoJudge, buildCalibration } from "./demo.mjs";
-import { readJson } from "./util.mjs";
+import { readJson, ROOT } from "./util.mjs";
 import { doctor } from "./doctor.mjs";
 import { isImplemented, providerName, nativeEffort } from "./providers/index.mjs";
 import { table, usd, log } from "./util.mjs";
@@ -114,6 +115,8 @@ async function collect(cfg, opts) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.cmd || opts.cmd === "help" || opts.help) return console.log(HELP);
+  // Keys for every route can live in .env (gitignored). Variables already set in the shell win.
+  if (fs.existsSync(path.join(ROOT, ".env"))) process.loadEnvFile(path.join(ROOT, ".env"));
   const cfg = loadConfig(opts.config || "bench.config.yaml", { experiment: opts.exp || (opts.cmd === "demo" ? "demo" : undefined) });
   log(`Experiment "${cfg.experiment}" → ${path.relative(process.cwd(), cfg._dir) || "."}`);
 

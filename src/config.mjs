@@ -3,6 +3,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { ROOT, readJson, exists } from "./util.mjs";
 import { nativeEffort } from "./providers/index.mjs";
+import { loadRoutes, routeFor } from "./routes.mjs";
 
 export function loadConfig(file = "bench.config.yaml", overrides = {}) {
   const cfgPath = path.resolve(ROOT, file);
@@ -17,7 +18,19 @@ export function loadConfig(file = "bench.config.yaml", overrides = {}) {
   cfg.checks = { profile: "strict", ...cfg.checks }; // strict = full brand guide; light = style profile
   cfg.generation = { max_tokens: 128000, thinking_display: "summarized", concurrency: 4, shuffle: true, budget_usd: 75, ...cfg.generation };
   cfg.judge = { passes: 1, concurrency: 4, effort: "high", ...cfg.judge };
+  cfg._routes = loadRoutes();
+  cfg.models = (cfg.models || []).map((m) => withRoute(m, cfg._routes));
+  if (cfg.judges) cfg.judges = cfg.judges.map((m) => withRoute(m, cfg._routes));
   return cfg;
+}
+
+// Attach where a model is served. A bad route entry doesn't stop the config loading: the model carries the
+// problem, which `plan` reports and `run` / `judge` / `pairwise` refuse on.
+export function withRoute(m, table) {
+  let route;
+  try { route = routeFor(m.id, table); }
+  catch (err) { route = { kind: "unknown", name: table.models?.[m.id]?.route ?? "?", id: m.id, problem: err.message }; }
+  return { ...m, route, price: route.price || m.price };
 }
 
 // "claude-opus-5-5" -> "opus-5-5". Run ids must fit batch custom_id rules: ^[a-zA-Z0-9_-]{1,64}$
