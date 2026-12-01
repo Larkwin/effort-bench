@@ -1,39 +1,46 @@
 # Other providers
 
-The goal is to put another vendor's models through the same brief, checks, judges and blind votes. They could be contestants, judges, or both. Only Anthropic is implemented today. This note covers what is already in place, what an adapter for another provider has to do, and the decisions to make before building one.
+The goal is to put other vendors' models through the same brief, checks, judges and blind votes, as contestants, judges, or both. Claude models use the Anthropic API. Any model served behind an OpenAI-compatible Chat Completions endpoint can join through the local route table. This note covers how that works, what the adapter guarantees, and the decisions behind it.
 
-## Already in place
+## How it works
 
-- **Every model has a provider.** A config entry may set `provider:`; the default is `anthropic`. `src/providers/index.mjs` routes each model to its provider. `plan` lists models whose provider isn't implemented yet. `run` and `judge` refuse them with a clear message instead of failing halfway.
-- **Effort levels can be mapped per model.** The bench's levels are `low` … `max`. A model can map them to its own settings, and `null` means it doesn't offer that level. That cell is then left out of the plan, so it doesn't appear as a failure:
+- **Two kinds of endpoint.** `src/providers/anthropic.mjs` (the Anthropic SDK, unchanged) and `src/providers/openai-compatible.mjs` (Chat Completions with a bearer key). `src/providers/index.mjs` picks one per model.
+- **The route table is local.** `routes.local.yaml` (gitignored; copy `routes.example.yaml`, or point `BENCH_ROUTES` at another file) lists each endpoint (`kind`, `base_url`, `key_env`, optional `extra` request fields) and maps each model's canonical name to a route and the ID that route expects, with optional `price` and `max_tokens` overrides. Keys go in `.env` (gitignored). A model with no entry uses the Anthropic API under its own name, so existing configs need nothing.
+- **Committed configs and results use canonical names only.** `meta.json` records the endpoint kind (`anthropic` or `openai-compatible`), never which endpoint. `response.json` holds the reply translated to the Anthropic shape; the endpoint's raw reply is kept beside it as `response.raw.json`, which is gitignored. Error text written to results has each route's host, and any `scrub:` terms, replaced with `[host]`.
+- **Effort levels can be mapped per model.** The bench's levels are `low` … `max`. A model can map them to its own values, with `null` for a level it doesn't offer (the cell is left out, not faked), or set `efforts: none` if it has no effort setting: it then runs once per repeat at the level `default`, with no effort sent.
   ```yaml
-  - id: <model id>
+  - id: <canonical model name>
     label: <label>
-    provider: <name>
     price: { input: 1.00, output: 4.00 }       # USD per million tokens
     efforts: { low: <native>, medium: <native>, high: <native>, xhigh: null }
   ```
-- **Judges are interchangeable.** Any model in the config, or one listed under `judges:`, can be the pairwise judge (`--judge`). Each judge keeps its own results file, and `pairwise --compare` puts them side by side.
-- **Runs record their provider** in `meta.json`.
+- **Judges are interchangeable.** Any model with a route can score (`judge.model`) or judge pairs (`pairwise --judge`). Each judge keeps its own results file, and `pairwise --compare` puts them side by side. `calibrate --pairwise --judge <name>` checks a new judge on the three fixtures first.
+- **`doctor`** sends one tiny request per route; **`plan`** lists any model it can't run yet and why (unknown route, key not set).
 
-## What an adapter has to do
+## What the openai-compatible adapter guarantees
 
-The harness's internal format is the Anthropic Messages format. An adapter's job is translation in both directions, so that checks, judging, the report and the viewer don't change.
+The harness's internal format is the Anthropic Messages format, so checks, judging, the report and the viewer don't change. The adapter (`src/providers/openai-translate.mjs`) translates both ways:
 
-| Piece | Must provide | If the provider can't |
-|---|---|---|
-| `client()` | Authenticated client from an environment variable (`envKey`) | — |
-| Generation | Send the brief with the mapped effort and an output cap. Return a message shaped like Anthropic's: `content` with `text` (and `thinking` if available), `stop_reason` mapped to `end_turn` or `max_tokens`, `usage.input_tokens`, `usage.output_tokens`, `usage.output_tokens_details.thinking_tokens` | Thinking tokens or summaries unavailable: leave them `null` so the report shows a gap, never a zero |
-| Timing | Time to first content and first visible text, from streaming | Without streaming: latency only |
-| Judging | Images plus text in, JSON matching a schema out | Without schema enforcement, the existing JSON fallback parse applies, and the error rate should be reported |
-| Batch (optional) | Submit, poll, and stream results into the same handlers `collect` uses | Synchronous only |
-| Price | Input and output price, including how reasoning tokens are billed | — |
+| Internal | Chat Completions |
+|---|---|
+| `max_tokens` | `max_completion_tokens` |
+| `output_config.effort` | `reasoning_effort` (left out for `default`) |
+| `output_config.format` (JSON schema) | `response_format` json_schema, `strict: true` |
+| base64 image blocks | `image_url` data URLs |
+| `thinking` | dropped |
 
-Today `generate.mjs`, `judge.mjs` and `pairwise.mjs` call the Anthropic SDK directly. The first real adapter moves those calls behind `providerFor(model)`: a stream or complete function, and optional batch functions. That change is mechanical, and a small local mock of the new provider's API can test it without spending anything.
+Replies come back with any reasoning text (`reasoning_content`, `reasoning`, or inline `<reasoning>` tags) as a `thinking` block, `finish_reason` mapped to `end_turn` / `max_tokens` / `refusal`, and usage as `input_tokens`, `output_tokens` and `output_tokens_details.thinking_tokens`. Hosts differ on whether `completion_tokens` includes reasoning; when the reported total shows it was counted separately, it is added back, so `output_tokens` is always everything the model generated. A host that doesn't report thinking tokens gives `null`, shown as "not reported", never 0. Streams carry timing events like the Anthropic stream, so latency and time to first text are recorded.
 
-## Decisions to make first
+Things that differ by endpoint and are handled in the harness rather than assumed:
 
-1. **Which providers and models,** and API keys for each. One adapter per provider, plus a mock for testing.
+- **Stop reasons can't be trusted to flag a cut-off app.** Completeness comes from the extracted HTML (`</html>` present). Cut-off apps are judged on what they delivered; a run with no HTML at all loses its pairwise comparisons without a judge call.
+- **Some models default to their highest effort**, so effort is always sent unless the model runs at `default`.
+- **A 401 or 403 stops the run** (an expired or wrong-region key would fail every request) instead of recording an error per run.
+- **No batches:** `--batch` is Anthropic-only and refuses other models with a list.
+
+## Decisions for any cross-vendor experiment
+
+1. **Which models, through which endpoints,** and a key for each. Most need only a route entry; an endpoint that doesn't speak Chat Completions needs its own adapter, tested against a local mock as `test/mock-openai.mjs` does for this one.
 2. **What "effort" means across vendors.** The levels have the same names but aren't equivalent. Options:
    - Map them by name and report each vendor's own label.
    - Compare settings by thinking tokens actually spent, which the bench already records.
@@ -41,5 +48,5 @@ Today `generate.mjs`, `judge.mjs` and `pairwise.mjs` call the Anthropic SDK dire
    The question was about effort, so this choice shapes the findings.
 3. **Who judges.** With other vendors in the field, a Claude-only judge panel has an obvious bias question. Use at least one non-Claude judge, and keep the same judges for every contestant.
 4. **What the judges see.** Today they get screenshots only, or screenshots plus source. Both work for any vendor, but each judge model needs image input and reliable JSON output.
-5. **Output caps and timeouts.** The bench gives every model the same 128k output allowance today. Vendors with lower caps either get the lower cap for everyone, or a noted exception.
+5. **Output caps and timeouts.** The bench gives every model the same output allowance (`generation.max_tokens`). A model whose endpoint caps output lower gets a `max_tokens` override in the route table, recorded per run in `meta.json`; the write-up should note it.
 6. **Run names.** Short model names must be unique across providers, and the longest run id must fit the 64-character batch id limit.

@@ -18,7 +18,7 @@ The app is **Even Keel**, a single-file trip expense splitter for a made-up bran
 
 ```
 src/                     the harness: generation, batches, checks, brand audit, judges, report, viewer
-src/providers/           API provider routing (Anthropic today); see docs/providers.md
+src/providers/           endpoint adapters (Anthropic, OpenAI-compatible) and the router; see docs/providers.md
 prompts/                 prompt-light.md (light brief), prompt.md (detailed brief)
 judge/                   rubrics for the 1–10 scorer, prompts for the side-by-side judges
 bench.light.yaml         light-brief experiment: models, prices, effort levels, judges
@@ -195,16 +195,24 @@ prompts/prompt.md        the detailed-brief prompt (task, QA hooks, brand guide)
 judge/                   rubric.md and rubric-light.md (1–10 scorer), pairwise.md and pairwise-strict.md (side by side)
 fixtures/                reference.html (passes every check), generic.html (unsupervised-AI look)
 src/                     cli, generation, batch, checks, brand audit, judge, pairwise, report, viewer
-src/providers/           one adapter per API provider (Anthropic today) and the router
+src/providers/           one adapter per kind of endpoint (Anthropic, OpenAI-compatible) and the router
+src/routes.mjs           where each model is served, from the local route table (routes.local.yaml)
 docs/providers.md        how to add another provider
 results/<experiment>/    runs/<model>__<effort>__rNN/{output.html, meta.json, response.json,
                          thinking.md, checks.json, judge.json, *.jpg}, pairwise/, ab-votes.json,
                          batches.json, report.html
 ```
 
-## Other providers
+## Models outside the Anthropic API
 
-Only Anthropic is implemented. Each model in the config can name a `provider:`, and can map the bench's effort levels to its own settings, with `null` for a level it doesn't offer. `plan` shows what isn't runnable yet. What an adapter needs to do, and the decisions to make first, are in [docs/providers.md](docs/providers.md).
+Claude models use the Anthropic API. Any other model that is served behind an OpenAI-compatible Chat Completions endpoint can be a contestant or a judge:
+
+1. Copy `routes.example.yaml` to `routes.local.yaml` (gitignored). Add a route for each endpoint (its base URL and the environment variable holding its key) and map each model's canonical name to a route and the ID that endpoint expects.
+2. Put the keys in `.env` (gitignored); the CLI loads it at startup.
+3. List the model in the bench config by its canonical name, with a price and, if needed, an `efforts` map (`null` for a level it doesn't offer, or `efforts: none` for a model with no effort setting, which then runs once per repeat at `default`).
+4. `node src/cli.mjs doctor` sends one tiny request per route; `plan` lists any model it can't run yet and why.
+
+Effort levels share names across vendors but not meaning: compare them by the thinking tokens they actually spend. Some endpoints don't report thinking tokens; those show as "not reported", never as zero. `--batch` works for Anthropic models only. Details and the adapter contract are in [docs/providers.md](docs/providers.md).
 
 ## Changing the test
 
