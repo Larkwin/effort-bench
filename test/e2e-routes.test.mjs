@@ -16,6 +16,7 @@ const OUT_EDGE = path.join(ROOT, "results/mock-edge");
 const OUT_MIXED = path.join(ROOT, "results/mock-mixed");
 const OUT_BUDGET = path.join(ROOT, "results/mock-budget");
 const OUT_SCOPED = path.join(ROOT, "results/mock-scoped");
+const OUT_BATCH = path.join(ROOT, "results/mock-batch");
 const runDir = (id) => path.join(OUT, "runs", id);
 const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 let mock;
@@ -30,7 +31,7 @@ function cli(args, env = {}) {
   });
 }
 
-const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET, OUT_SCOPED]) fs.rmSync(d, { recursive: true, force: true }); };
+const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET, OUT_SCOPED, OUT_BATCH]) fs.rmSync(d, { recursive: true, force: true }); };
 before(async () => { clean(); mock = await startMockOpenAI({ port: 8788 }); });
 after(async () => { await mock.close(); clean(); });
 
@@ -159,6 +160,32 @@ test("pairwise calibration ignores the experiment's pairwise scope", async () =>
   const { code, out } = await cli(["calibrate", "--pairwise", "--judge", "mock-gpt", "--config", "test/bench.mock-scoped.yaml"]);
   assert.equal(code, 0, out);
   assert.match(out, /PASS/);
+});
+
+test("a route's batch cap refuses a batch whose estimate passes it", async () => {
+  const { out } = await cli(["run", "--config", "test/bench.mock-batch.yaml", "--batch"], { BENCH_ROUTES: "test/routes.mock-batch-capped.yaml", ANTHROPIC_API_KEY: "" });
+  assert.match(out, /cap/i);
+  assert.ok(!fs.existsSync(path.join(OUT_BATCH, "batches.json")) || JSON.parse(fs.readFileSync(path.join(OUT_BATCH, "batches.json"), "utf8")).length === 0, out);
+});
+
+test("a route with a batch module: submit, collect, half-price cost, cleanup", async () => {
+  const env = { BENCH_ROUTES: "test/routes.mock-batch.yaml", ANTHROPIC_API_KEY: "" };
+  const sub = await cli(["run", "--config", "test/bench.mock-batch.yaml", "--batch"], env);
+  assert.equal(sub.code, 0, sub.out);
+  const batches = read(path.join(OUT_BATCH, "batches.json"));
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].route, "batchy");
+  assert.deepEqual(batches[0].custom_ids.sort(), ["mock-batchy__high__r01", "mock-batchy__low__r01"]);
+  const col = await cli(["collect", "--config", "test/bench.mock-batch.yaml"], env);
+  assert.equal(col.code, 0, col.out);
+  const meta = read(path.join(OUT_BATCH, "runs", "mock-batchy__low__r01", "meta.json"));
+  assert.equal(meta.mode, "batch");
+  assert.equal(meta.cost_usd, (2000 * 1 + 10000 * 4) / 1e6 / 2);
+  assert.equal(meta.extraction.complete, true);
+  assert.equal(read(path.join(OUT_BATCH, "batches.json"))[0].collected, true);
+  const state = read(path.join(OUT_BATCH, "fake-state.json"));
+  assert.equal(state.jobs["fake-1"].cleaned, true);
+  assert.deepEqual(state.jobs["fake-1"].efforts.sort(), ["high", "low"]);
 });
 
 test("plan reports a missing route key", async () => {

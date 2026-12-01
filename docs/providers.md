@@ -39,7 +39,7 @@ Things that differ by endpoint and are handled in the harness rather than assume
 - **Stop reasons can't be trusted to flag a cut-off app.** Completeness comes from the extracted HTML (`</html>` present). Cut-off apps are judged on what they delivered; a run with no HTML at all loses its pairwise comparisons without a judge call.
 - **Some models default to their highest effort**, so effort is always sent unless the model runs at `default`.
 - **A 401 or 403 stops the run** (an expired or wrong-region key would fail every request) instead of recording an error per run.
-- **No batches:** `--batch` is Anthropic-only and refuses other models with a list.
+- **Batches:** `--batch` uses the Messages Batches API for Anthropic models. A route can name a batch module (`batch: { module: <path>, ... }` in the route table) for an endpoint with its own batch service; the module turns the harness's requests into that service's jobs and its results back into messages (the interface is documented in `src/batch.mjs`). Modules for specific endpoints can live in the gitignored `local/` folder. A route's `budget_usd` is checked against the batch's estimate before anything is submitted. Other models are refused with a list.
 
 ## Decisions for any cross-vendor experiment
 

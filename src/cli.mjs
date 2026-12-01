@@ -155,7 +155,7 @@ async function calibratePairwise(cfg, opts) {
 }
 
 async function collect(cfg, opts) {
-  await collectBatches(client(), cfg, { generate: generationBatchHandler(cfg), judge: judgeBatchHandler(cfg), pairwise: pairwiseBatchHandler(cfg) }, { wait: !!opts.wait });
+  await collectBatches(() => client(), cfg, { generate: generationBatchHandler(cfg), judge: judgeBatchHandler(cfg), pairwise: pairwiseBatchHandler(cfg) }, { wait: !!opts.wait });
 }
 
 async function main() {

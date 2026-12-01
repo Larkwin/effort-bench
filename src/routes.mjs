@@ -39,6 +39,7 @@ export function routeFor(modelId, table) {
     scrub: table.scrub || [],
     keyCommand: r.key_command || null,
     headers: r.headers || {},
+    batch: r.batch || null,
     budgetUsd: r.budget_usd ?? null,
   };
 }

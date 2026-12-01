@@ -1,7 +1,8 @@
 // Message Batches bookkeeping shared by generation and judging.
 // results/<exp>/batches.json records every batch submitted, what it was for, and whether it was collected.
 import path from "node:path";
-import { readJson, writeJson, log, sleep, errorDetail } from "./util.mjs";
+import { pathToFileURL } from "node:url";
+import { readJson, writeJson, log, sleep, errorDetail, ROOT } from "./util.mjs";
 
 const file = (cfg) => path.join(cfg._dir, "batches.json");
 export const loadBatches = (cfg) => readJson(file(cfg), []);
@@ -79,15 +80,56 @@ export async function submitBatch(client, cfg, kind, requests, { maxBytes = 20e6
   return made;
 }
 
+// A route can name a batch module (batch.module in the local route table) for endpoints with their own batch
+// service. The module takes the harness's internal requests and returns internal messages:
+//   submit({ requests: [{ custom_id, params }], model, route, options }) → { id, created_at }
+//   status({ job, model, route, options }) → { ended, state, counts, created_at, ended_at }
+//   results({ job, model, route, options }) → async iterable of { custom_id, result: { type: "succeeded", message } | { type: "errored", error } }
+//   cleanup({ job, model, route, options })   (optional: remove anything the job left behind)
+// `options` is the route's batch block, so a module can take its own settings from there.
+export const loadBatchModule = (route) => import(pathToFileURL(path.resolve(ROOT, route.batch.module)).href);
+
+export async function submitRouteBatch(cfg, kind, model, requests) {
+  const mod = await loadBatchModule(model.route);
+  const job = await mod.submit({ requests, model, route: model.route, options: model.route.batch, log });
+  const list = loadBatches(cfg);
+  list.push({ id: job.id, kind, route: model.route.name, model: model.id, job, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), collected: false });
+  saveBatches(cfg, list);
+  log(`Submitted ${kind} batch ${job.id} for ${model.id}: ${requests.length} requests. Run \`collect\` later, or pass --wait.`);
+  return job;
+}
+
+async function collectRouteBatch(cfg, b, handlers, list) {
+  const model = [...(cfg.models || []), ...(cfg.judges || [])].find((m) => m.id === b.model);
+  if (!model?.route?.batch) { log(`${b.kind} batch ${b.id}: model ${b.model} has no batch module in the route table now; skipping.`); return false; }
+  const mod = await loadBatchModule(model.route);
+  const ctx = { job: b.job, model, route: model.route, options: model.route.batch, log };
+  const st = await mod.status(ctx);
+  if (!st.ended) { log(`${b.kind} batch ${b.id}: ${st.state} (${JSON.stringify(st.counts || {})})`); return false; }
+  const timing = { batch_id: b.id, batch_created_at: st.created_at ?? b.created_at, batch_ended_at: st.ended_at ?? null };
+  let n = 0;
+  for await (const entry of mod.results(ctx)) { await handlers[b.kind](entry, timing, b); n++; }
+  await mod.cleanup?.(ctx);
+  b.collected = true; b.ended_at = timing.batch_ended_at; b.request_counts = st.counts;
+  saveBatches(cfg, list);
+  log(`Collected ${n} results from ${b.kind} batch ${b.id}.`);
+  return true;
+}
+
 // Poll open batches; for each that has ended, hand every result (and the batch record) to its handler
-// and mark it collected.
+// and mark it collected. `client` may be a function, so the Anthropic client is only made when an
+// Anthropic batch is open.
 export async function collectBatches(client, cfg, handlers, { wait = false, pollSeconds = 60 } = {}) {
+  let api = null;
+  const anthropic = () => (api ||= typeof client === "function" ? client() : client);
   for (;;) {
     const list = loadBatches(cfg);
     const open = list.filter((b) => !b.collected);
     if (!open.length) { log("No open batches."); return; }
     let still = 0;
     for (const b of open) {
+      if (b.route) { if (!(await collectRouteBatch(cfg, b, handlers, list))) still++; continue; }
+      const client = anthropic();
       const status = await client.messages.batches.retrieve(b.id);
       const c = status.request_counts || {};
       if (status.processing_status !== "ended") {

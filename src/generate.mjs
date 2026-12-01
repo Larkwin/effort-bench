@@ -4,8 +4,8 @@ import { plannedRuns, runState, existingRuns } from "./config.mjs";
 import { providerFor, providerName, routeProblem, nativeEffort, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { extractHtml, codeStats } from "./extract.mjs";
 import { writeJson, readJson, costUsd, pool, shuffle, log, usd, sha, sleep } from "./util.mjs";
-import { submitBatch, pendingIds } from "./batch.mjs";
-import { routeCaps } from "./spend.mjs";
+import { submitBatch, submitRouteBatch, pendingIds } from "./batch.mjs";
+import { routeCaps, spendByRoute } from "./spend.mjs";
 
 // The Anthropic client, for batches, `collect` and `doctor`. Synchronous calls use clientFor(model), which
 // returns a client with the same surface for whichever kind of endpoint serves the model.
@@ -126,27 +126,43 @@ export async function runGenerate(cfg, opts) {
   }
 
   if (opts.batch) {
-    const notBatchable = [...new Set(todo.filter((r) => providerName(r.model) !== "anthropic").map((r) => r.model.id))];
+    // Anthropic models batch through the Messages Batches API; other routes only if they name a batch module.
+    const notBatchable = [...new Set(todo.filter((r) => providerName(r.model) !== "anthropic" && !r.model.route?.batch).map((r) => r.model.id))];
     if (notBatchable.length) {
-      log(`--batch only works for models on the Anthropic API. Not batchable: ${notBatchable.join(", ")}. Run them without --batch, or split the run with --models.`);
+      log(`--batch works for models on the Anthropic API and on routes with a batch module. Not batchable: ${notBatchable.join(", ")}. Run them without --batch, or split the run with --models.`);
       return;
     }
-    const api = client();
-    // A batch can't be stopped part-way the way a synchronous run can, so check the estimate up front.
+    // A batch can't be stopped part-way the way a synchronous run can, so check the estimate up front:
+    // against the experiment budget, and against each route's own cap.
     const meas = measuredAverages(cfg), promptTok = cfg.promptText.length / 3.6;
-    const est = todo.reduce((s, r) => {
+    const estOf = (r) => {
       const m = meas[`${r.model.id}|${r.effort}`];
       const out = m ? m.out / m.n : cfg.estimate_output_tokens?.[r.effort] ?? 20000;
-      return s + ((m ? m.inp / m.n : promptTok) * r.model.price.input + out * r.model.price.output) / 1e6 / 2;
-    }, 0);
+      return ((m ? m.inp / m.n : promptTok) * r.model.price.input + out * r.model.price.output) / 1e6 / 2;
+    };
+    const est = todo.reduce((s, r) => s + estOf(r), 0);
     const budget = opts.budget ?? cfg.generation.budget_usd, spent = spentSoFar(cfg);
     if (spent + est > budget && !opts.force) {
       log(`This batch is estimated at ${usd(est)}; with ${usd(spent)} already spent that passes the ${usd(budget)} budget. Raise it with --budget, or pass --force.`);
       return;
     }
+    const byRoute = spendByRoute(cfg);
+    for (const route of new Map(todo.map((r) => [r.model.route?.name, r.model.route])).values()) {
+      if (route?.budgetUsd == null) continue;
+      const routeEst = todo.filter((r) => r.model.route?.name === route.name).reduce((s, r) => s + estOf(r), 0);
+      const routeSpent = byRoute.get(route.name)?.total || 0;
+      if (routeSpent + routeEst > route.budgetUsd && !opts.force) {
+        log(`The ${route.name} part of this batch is estimated at ${usd(routeEst)}; with ${usd(routeSpent)} already spent that passes the route's cap of ${usd(route.budgetUsd)}. Raise budget_usd in the route table, leave its models out with --models, or pass --force.`);
+        return;
+      }
+    }
     log(`Batch estimate ${usd(est)} (already spent ${usd(spent)} of ${usd(budget)}).`);
-    const requests = todo.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) }));
-    await submitBatch(api, cfg, "generate", requests);
+    const anthropicRuns = todo.filter((r) => providerName(r.model) === "anthropic");
+    if (anthropicRuns.length) await submitBatch(client(), cfg, "generate", anthropicRuns.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })));
+    for (const model of new Map(todo.filter((r) => providerName(r.model) !== "anthropic").map((r) => [r.model.id, r.model])).values()) {
+      const runs = todo.filter((r) => r.model.id === model.id);
+      await submitRouteBatch(cfg, "generate", model, runs.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })));
+    }
     return;
   }
 

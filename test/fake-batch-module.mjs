@@ -1,0 +1,32 @@
+// A stand-in batch module for the tests: the interface a route's `batch.module` implements. It keeps its
+// state in a JSON file (options.state), since submit and collect run in separate processes.
+import fs from "node:fs";
+import path from "node:path";
+
+const load = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : { jobs: {} });
+const save = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(s, null, 2)); };
+
+export async function submit({ requests, options }) {
+  const s = load(options.state);
+  const id = `fake-${Object.keys(s.jobs).length + 1}`;
+  s.jobs[id] = { ids: requests.map((r) => r.custom_id), efforts: requests.map((r) => r.params.output_config?.effort ?? null), cleaned: false };
+  save(options.state, s);
+  return { id, created_at: new Date().toISOString() };
+}
+
+export async function status({ job }) {
+  return { ended: true, state: "SUCCEEDED", counts: { succeeded: 2, errored: 0 }, ended_at: new Date().toISOString(), created_at: job.created_at };
+}
+
+export async function* results({ job, model, options }) {
+  const html = fs.readFileSync(new URL("../fixtures/reference.html", import.meta.url), "utf8");
+  for (const id of load(options.state).jobs[job.id].ids) {
+    yield { custom_id: id, result: { type: "succeeded", message: { id: null, type: "message", role: "assistant", model: model.id, content: [{ type: "thinking", thinking: "Planned." }, { type: "text", text: html }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 2000, output_tokens: 10000, output_tokens_details: { thinking_tokens: 6000 } } } } };
+  }
+}
+
+export async function cleanup({ job, options }) {
+  const s = load(options.state);
+  s.jobs[job.id].cleaned = true;
+  save(options.state, s);
+}
