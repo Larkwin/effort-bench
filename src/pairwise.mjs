@@ -69,10 +69,18 @@ const cell = (id) => id.replace(/__r\d+$/, "");
 // order "ab": the first sorted id was shown as submission 1; "ba": the second was.
 const norm = (x, y) => (x < y ? [x, y] : [y, x]);
 const keyOf = (lo, hi, order) => `${lo}|${hi}|${order}`;
-const customId = (lo, hi, order) => `pw__${lo}__vs__${hi}__${order}`;
-function parseCustomId(cid) {
+// Batch custom ids may be at most 64 characters. A pair of long run ids doesn't fit, so those pairs get a
+// short hash instead, and the batch record keeps the hash → pair map (pairMapOf) to match results back.
+export const customId = (lo, hi, order) => {
+  const plain = `pw__${lo}__vs__${hi}__${order}`;
+  return plain.length <= 64 ? plain : `pwh__${sha(`${lo}|${hi}`)}__${order}`;
+};
+export const pairMapOf = (jobs) => Object.fromEntries(jobs.filter((j) => customId(j.lo, j.hi, "ab").startsWith("pwh__")).map((j) => [sha(`${j.lo}|${j.hi}`), [j.lo, j.hi]]));
+export function parseCustomId(cid, pairs = {}) {
   const m = /^pw__(.+)__vs__(.+)__(ab|ba)$/.exec(cid);
-  return m ? { lo: m[1], hi: m[2], order: m[3] } : null;
+  if (m) return { lo: m[1], hi: m[2], order: m[3] };
+  const h = /^pwh__([0-9a-f]+)__(ab|ba)$/.exec(cid);
+  return h && pairs[h[1]] ? { lo: pairs[h[1]][0], hi: pairs[h[1]][1], order: h[2] } : null;
 }
 
 // Runs that can be judged (both screenshots exist), optionally limited with --models / --efforts.
@@ -286,7 +294,7 @@ export async function runPairwise(cfg, opts = {}) {
     if (opts.batch && s.provider !== "anthropic") return log(`--batch only works for judges on the Anthropic API; run ${s.model} without --batch.`);
     const api = opts.batch ? client() : clientFor(s.modelObj);
     if (opts.batch) {
-      await submitBatch(api, cfg, "pairwise", jobs.map((j) => ({ custom_id: customId(j.lo, j.hi, j.order), params: pairParams(cfg, s, runs, j.lo, j.hi, j.order) })), { meta: { judge: { model: s.model, effort: s.effort, key: s.key } } });
+      await submitBatch(api, cfg, "pairwise", jobs.map((j) => ({ custom_id: customId(j.lo, j.hi, j.order), params: pairParams(cfg, s, runs, j.lo, j.hi, j.order) })), { meta: { judge: { model: s.model, effort: s.effort, key: s.key }, pairs: pairMapOf(jobs) } });
       return;
     }
     let spent = 0, n = 0, stopped = false;
@@ -413,7 +421,7 @@ export function pairwiseBatchHandler(cfg) {
     const jd = batchJudge(cfg, batch || {});
     if (!cache.has(jd.key)) cache.set(jd.key, settings(cfg, { judge: jd.model, effort: jd.effort }));
     const s = cache.get(jd.key);
-    const p = parseCustomId(entry.custom_id);
+    const p = parseCustomId(entry.custom_id, batch?.pairs);
     if (!p) return log(`? unknown pairwise result ${entry.custom_id}`);
     if (entry.result.type !== "succeeded") return log(`✗ ${entry.custom_id} ${entry.result.type}`);
     const j = saveJudgment(cfg, s, p.lo, p.hi, p.order, entry.result.message, "batch");

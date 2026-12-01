@@ -46,3 +46,16 @@ test("scoped schedule keeps a pair of cells' run pairs when other models are add
   const k = 1;
   assert.deepEqual(ab(scopedSchedule({ experiment: "t" }, new Map(more.map((id) => [id, null])), k, scope)), ab(scopedSchedule({ experiment: "t" }, new Map(base.map((id) => [id, null])), k, scope)));
 });
+
+import { customId, parseCustomId, pairMapOf } from "../src/pairwise.mjs";
+
+test("pairwise batch ids fit the 64-character limit and map back to their pair", () => {
+  const lo = "gemini-4-carbon__medium__r01", hi = "qwen3-coder-next__default__r01";
+  const cid = customId(lo, hi, "ba");
+  assert.ok(cid.length <= 64, cid);
+  assert.deepEqual(parseCustomId(cid, pairMapOf([{ lo, hi }])), { lo, hi, order: "ba" });
+  assert.equal(parseCustomId(cid, {}), null);
+  // short ids keep the old readable form, so batches already submitted still parse
+  assert.equal(customId("a__low__r01", "b__low__r01", "ab"), "pw__a__low__r01__vs__b__low__r01__ab");
+  assert.deepEqual(parseCustomId("pw__a__low__r01__vs__b__low__r01__ab"), { lo: "a__low__r01", hi: "b__low__r01", order: "ab" });
+});
