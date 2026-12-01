@@ -163,6 +163,7 @@
           <option value="any">any two different cells</option>
           <option value="effort">same effort, different model</option>
           <option value="model">same model, different effort</option>
+          <option value="judged">pairs the judges compared</option>
         </select></label>
         <label class="inline">View <select id="ab-view"><option value="desktop">desktop</option><option value="mobile">mobile</option></select></label>
         <label class="inline" title="Hides which setting made each app, and all win rates, until you turn this off"><input type="checkbox" id="ab-blind" checked> Stay blind</label>
@@ -702,8 +703,30 @@ const AB_KEY = `effort-bench:ab:${BENCH.experiment}`;
 const loadVotes = () => { try { return JSON.parse(localStorage.getItem(AB_KEY)) || []; } catch { return []; } };
 const saveVotes = (v) => { try { localStorage.setItem(AB_KEY, JSON.stringify(v)); } catch {} };
 const abState = { pair: null, voted: false };
+// Pairs every pairwise judge compared (both apps have HTML) that you haven't voted on yet, so each vote can be
+// set against every judge's verdict. Keys are "lo|hi", as in the judges' verdicts.
+function judgedPairsLeft() {
+  if (!PWJ.length) return null;
+  const sets = PWJ.map((j) => new Set(j.verdicts.map((v) => `${v.lo}|${v.hi}`)));
+  const voted = new Set(loadVotes().map((v) => [v.a, v.b].sort().join("|")));
+  return [...sets[0]].filter((k) => sets.every((s) => s.has(k)) && !voted.has(k) && k.split("|").every((id) => byId.get(id)?.html));
+}
 function nextPair() {
   const pool = document.getElementById("ab-pool").value;
+  if (pool === "judged") {
+    const left = judgedPairsLeft();
+    if (!left?.length) {
+      abState.pair = null;
+      document.getElementById("ab-pair").innerHTML = `<p class="muted">${left ? "You have voted on every pair the judges compared." : "No pairwise judgments yet. Run pairwise, then rebuild the report."}</p>`;
+      return;
+    }
+    const pair = left[Math.floor(Math.random() * left.length)].split("|");
+    if (Math.random() < 0.5) pair.reverse(); // either app can be on the left
+    abState.pair = pair; abState.voted = false;
+    document.getElementById("ab-reveal").textContent = "";
+    document.getElementById("ab-next").hidden = true;
+    return renderPair();
+  }
   const usable = runs.filter((r) => r.html);
   if (usable.length < 2) { document.getElementById("ab-pair").innerHTML = `<p class="muted">Needs at least two runs with HTML.</p>`; return; }
   let a, b, tries = 0;
