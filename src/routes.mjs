@@ -11,8 +11,13 @@ import { ROOT } from "./util.mjs";
 export const KINDS = ["anthropic", "openai-compatible"];
 const ANTHROPIC = { kind: "anthropic", base_url: null, key_env: "ANTHROPIC_API_KEY" };
 
-export function loadRoutes(file = process.env.BENCH_ROUTES || path.join(ROOT, "routes.local.yaml")) {
-  if (!fs.existsSync(file)) return { routes: {}, models: {}, scrub: [], file: null };
+export function loadRoutes(file) {
+  const fromEnv = file === undefined && process.env.BENCH_ROUTES;
+  file ??= process.env.BENCH_ROUTES || path.join(ROOT, "routes.local.yaml");
+  if (!fs.existsSync(file)) {
+    if (fromEnv) throw new Error(`BENCH_ROUTES points to ${file}, which doesn't exist.`);
+    return { routes: {}, models: {}, scrub: [], file: null };
+  }
   const t = YAML.parse(fs.readFileSync(file, "utf8")) || {};
   return { routes: t.routes || {}, models: t.models || {}, scrub: t.scrub || [], file };
 }
@@ -40,10 +45,20 @@ export function scrubber(table) {
   const terms = new Set(table.scrub || []);
   for (const r of Object.values(table.routes || {})) {
     if (!r.base_url) continue;
-    try { const u = new URL(r.base_url); terms.add(u.host); terms.add(u.hostname); } catch {}
+    try {
+      const u = new URL(r.base_url);
+      terms.add(u.host); terms.add(u.hostname);
+      // Distinctive parts of the host name too (a service or company name can appear on its own).
+      for (const part of u.hostname.split(/[.-]/)) if (part.length >= 5 && !/^\d+$/.test(part)) terms.add(part);
+    } catch {}
   }
   const list = [...terms].filter(Boolean).sort((a, b) => b.length - a.length);
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = list.length ? new RegExp(list.map(esc).join("|"), "gi") : null;
-  return (text) => (re ? String(text ?? "").replace(re, "[host]") : String(text ?? ""));
+  return (text) => {
+    let t = String(text ?? "");
+    if (re) t = t.replace(re, "[host]");
+    // Cloud region codes (e.g. xx-east-1, xx-gov-west-2) and 12-digit account numbers.
+    return t.replace(/\b[a-z]{2}(?:-gov)?-[a-z]+-\d\b/g, "[region]").replace(/\b\d{12}\b/g, "[account]");
+  };
 }

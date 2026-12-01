@@ -36,3 +36,13 @@ test("scoped schedule: within-model efforts plus cross-model at one effort", () 
   ]);
   assert.deepEqual(scopedSchedule({ experiment: "t" }, runs, 1, scope), pairs);
 });
+
+test("scoped schedule keeps a pair of cells' run pairs when other models are added", () => {
+  const scope = { within_model: true, cross_model_effort: "high" };
+  const runs = (cell) => [1, 2, 3, 4, 5].map((n) => `${cell}__r0${n}`);
+  const base = [...runs("a__low"), ...runs("a__high"), ...runs("b__low"), ...runs("b__high")];
+  const more = [...runs("0__low"), ...runs("0__high"), ...base, ...runs("c__low"), ...runs("c__high"), ...runs("d__high")];
+  const ab = (pairs) => pairs.filter(([x, y]) => [x, y].every((id) => /^(a|b)__/.test(id))).map((p) => p.join("|")).sort();
+  const k = 1;
+  assert.deepEqual(ab(scopedSchedule({ experiment: "t" }, new Map(more.map((id) => [id, null])), k, scope)), ab(scopedSchedule({ experiment: "t" }, new Map(base.map((id) => [id, null])), k, scope)));
+});

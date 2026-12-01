@@ -167,16 +167,17 @@ function schedule(cfg, runs, k) {
 // same pairs.
 export function scopedSchedule(cfg, runs, k, scope) {
   const byCell = cellsOf(runs);
-  const rand = rng(cfg.experiment);
+  // Each pair of cells gets its own seed, so adding models later doesn't reshuffle pairs already judged.
+  const seeded = (a, b) => pick(byCell.get(a), byCell.get(b), k, rng(`${cfg.experiment}|${a}|${b}`));
   const byModel = new Map();
   for (const c of [...byCell.keys()].sort()) { const m = c.split("__")[0]; if (!byModel.has(m)) byModel.set(m, []); byModel.get(m).push(c); }
   const pairs = [];
   if (scope.within_model) for (const cells of byModel.values()) {
-    for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) pairs.push(...pick(byCell.get(cells[i]), byCell.get(cells[j]), k, rand));
+    for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) pairs.push(...seeded(cells[i], cells[j]));
   }
   if (scope.cross_model_effort) {
     const cross = [...byModel.entries()].map(([m, cells]) => cells.find((c) => c === `${m}__${scope.cross_model_effort}`) || (cells.length === 1 && cells[0] === `${m}__default` ? cells[0] : null)).filter(Boolean);
-    for (let i = 0; i < cross.length; i++) for (let j = i + 1; j < cross.length; j++) pairs.push(...pick(byCell.get(cross[i]), byCell.get(cross[j]), k, rand));
+    for (let i = 0; i < cross.length; i++) for (let j = i + 1; j < cross.length; j++) pairs.push(...seeded(cross[i], cross[j]));
   }
   return pairs;
 }

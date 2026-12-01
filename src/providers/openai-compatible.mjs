@@ -35,7 +35,9 @@ async function* sseData(body) {
 
 function makeClient(model) {
   const route = model.route;
-  const scrub = scrubber({ routes: { r: { base_url: route.baseUrl } }, scrub: route.scrub || [] });
+  const base = scrubber({ routes: { r: { base_url: route.baseUrl } }, scrub: route.scrub || [] });
+  // The route's own model ID can name the host; error text uses the canonical name instead.
+  const scrub = (text) => base(route.id && route.id !== model.id ? String(text ?? "").split(route.id).join(model.id) : text);
   const url = `${route.baseUrl}/chat/completions`;
   const keep = (msg, raw) => Object.defineProperty(msg, "raw", { value: raw, enumerable: false });
 
@@ -64,7 +66,8 @@ function makeClient(model) {
     messages: {
       async create(params) {
         const res = await post(toChatRequest(params, model, { stream: false }));
-        const json = await res.json();
+        let json;
+        try { json = await res.json(); } catch (err) { throw new RouteError(scrub(`unreadable reply: ${err.message}`)); }
         return keep(fromChatResponse(json, model), json);
       },
       stream(params) {
@@ -73,16 +76,22 @@ function makeClient(model) {
         let count = 0, finished = false;
         async function* run() {
           const res = await post(toChatRequest(params, model, { stream: true }));
-          for await (const data of sseData(res.body)) {
-            if (!data || data === "[DONE]") continue;
-            let chunk;
-            try { chunk = JSON.parse(data); } catch { continue; }
-            if (chunk.error) throw new RouteError(scrub(`stream error: ${chunk.error.message || JSON.stringify(chunk.error)}`).slice(0, 500), { status: Number(chunk.error.code) || null });
-            count++;
-            if (first.length < 3) first.push(chunk);
-            last.push(chunk); if (last.length > 3) last.shift();
-            yield* applyChunk(state, chunk);
+          try {
+            for await (const data of sseData(res.body)) {
+              if (!data || data === "[DONE]") continue;
+              let chunk;
+              try { chunk = JSON.parse(data); } catch { continue; }
+              if (chunk.error) throw new RouteError(scrub(`stream error: ${chunk.error.message || JSON.stringify(chunk.error)}`).slice(0, 500), { status: Number(chunk.error.code) || null });
+              count++;
+              if (first.length < 3) first.push(chunk);
+              last.push(chunk); if (last.length > 3) last.shift();
+              yield* applyChunk(state, chunk);
+            }
+          } catch (err) {
+            throw err instanceof RouteError ? err : new RouteError(scrub(`stream failed: ${err.message}`));
           }
+          // No finish reason means the connection dropped mid-reply: a host fault to retry, not a result.
+          if (!state.finish) throw new RouteError(scrub("stream ended before the reply finished"));
           finished = true;
         }
         const gen = run();

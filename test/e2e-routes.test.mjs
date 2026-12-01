@@ -12,6 +12,8 @@ import { startMockOpenAI } from "./mock-openai.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "results/mock-routes");
 const OUT_FORBIDDEN = path.join(ROOT, "results/mock-forbidden");
+const OUT_EDGE = path.join(ROOT, "results/mock-edge");
+const OUT_MIXED = path.join(ROOT, "results/mock-mixed");
 const runDir = (id) => path.join(OUT, "runs", id);
 const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 let mock;
@@ -26,7 +28,7 @@ function cli(args, env = {}) {
   });
 }
 
-const clean = () => { for (const d of [OUT, OUT_FORBIDDEN]) fs.rmSync(d, { recursive: true, force: true }); };
+const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED]) fs.rmSync(d, { recursive: true, force: true }); };
 before(async () => { clean(); mock = await startMockOpenAI({ port: 8788 }); });
 after(async () => { await mock.close(); clean(); });
 
@@ -120,6 +122,25 @@ test("pairwise calibration with a route judge", async () => {
   assert.match(out, /PASS/);
   assert.ok(fs.existsSync(path.join(OUT, "calibration", "pairwise", "mock-gpt-medium.json")));
   assert.equal(fs.statSync(path.join(ROOT, "results/calibration/runs/fixture-reference__fixed__r01/judge.json")).mtimeMs, committed);
+});
+
+test("a host that sends no usage: saved once, with null tokens and cost", async () => {
+  const { code, out } = await cli(["run", "--config", "test/bench.mock-edge.yaml"]);
+  assert.equal(code, 0, out);
+  const meta = read(path.join(OUT_EDGE, "runs", "mock-no-usage__low__r01", "meta.json"));
+  assert.equal(meta.error, undefined, JSON.stringify(meta.error));
+  assert.equal(meta.output_tokens, null);
+  assert.equal(meta.thinking_tokens, null);
+  assert.equal(meta.cost_usd, null);
+  assert.equal(meta.extraction.complete, true);
+  assert.equal(mock.seen.filter((s) => s.model === "mock.no-usage").length, 1);
+});
+
+test("a missing Anthropic key stops a mixed run before any request", async () => {
+  const before = mock.seen.length;
+  const { out } = await cli(["run", "--config", "test/bench.mock-mixed.yaml"], { ANTHROPIC_API_KEY: "" });
+  assert.match(out, /ANTHROPIC_API_KEY/);
+  assert.equal(mock.seen.length, before);
 });
 
 test("plan reports a missing route key", async () => {

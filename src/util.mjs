@@ -43,7 +43,8 @@ export async function pool(items, limit, worker, shouldStop = () => false) {
 export const usd = (n) => (n == null ? "—" : `$${n.toFixed(n < 1 ? 3 : 2)}`);
 
 export function costUsd(usage, price, { batch = false } = {}) {
-  if (!usage || !price) return null;
+  // A host that didn't report token counts gives an unknown cost, not a zero one.
+  if (!usage || !price || usage.input_tokens == null || usage.output_tokens == null) return null;
   const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) * 1.25
     + (usage.cache_read_input_tokens || 0) * 0.1;
   const c = (input * price.input + (usage.output_tokens || 0) * price.output) / 1e6;

@@ -62,12 +62,16 @@ export function startMockOpenAI({ port = 0 } = {}) {
       seen.push({ model: body.model, stream: !!body.stream, reasoning_effort: body.reasoning_effort, max_completion_tokens: body.max_completion_tokens, response_format: !!body.response_format, images: images(body).length, auth: req.headers.authorization ? "bearer" : null });
       if (body.model === "mock.rate-limit-once" && !limited.has(body.model)) { limited.add(body.model); return json(429, { error: { message: "Too many requests" } }); }
       if (body.model === "mock.forbidden") return json(403, { error: { message: "mock.forbidden is not available for this account on Acme Cloud" } });
+      if (body.model === "mock.leaky") return json(400, { error: { message: `Model mock.leaky not found in us-east-9 for account 123456789012 at ${req.headers.host}` } });
       const r = reply(body);
       if (!body.stream) {
         return json(200, { id: "chatcmpl-mock", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: r.content, ...(r.reasoning ? { reasoning_content: r.reasoning } : {}) }, finish_reason: r.finish }], usage: r.usage });
       }
       res.writeHead(200, { "content-type": "text/event-stream" });
-      const events = chunksOf(r, body.model).map((c) => `data: ${JSON.stringify(c)}\n\n`).concat("data: [DONE]\n\n");
+      let chunks = chunksOf(r, body.model);
+      if (body.model === "mock.no-usage") chunks = chunks.filter((c) => !c.usage); // host that never sends usage
+      if (body.model === "mock.dropped") chunks = chunks.filter((c) => !c.usage && !c.choices?.[0]?.finish_reason).slice(0, 3); // connection lost mid-stream
+      const events = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).concat(body.model === "mock.dropped" ? [] : ["data: [DONE]\n\n"]);
       if (body.model === "mock.split") {
         // Every event in two writes, split mid-line, with a pause so the reads arrive separately.
         for (const e of events) {

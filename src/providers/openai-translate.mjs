@@ -66,7 +66,8 @@ function buildMessage({ id, text, reasoning, finish, usage }, model) {
   const content = [];
   if (thinking) content.push({ type: "thinking", thinking });
   if (inline.text) content.push({ type: "text", text: inline.text });
-  return { id: id || null, type: "message", role: "assistant", model: model.id, content, stop_reason: mapFinish(finish), stop_sequence: null, usage: mapUsage(usage) };
+  // The host's response id is left out: its format can identify the host.
+  return { id: null, type: "message", role: "assistant", model: model.id, content, stop_reason: mapFinish(finish), stop_sequence: null, usage: mapUsage(usage) };
 }
 
 export function fromChatResponse(json, model) {

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { loadRoutes, routeFor, scrubber } from "../src/routes.mjs";
+import { withRoute } from "../src/config.mjs";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/routes.test.yaml", import.meta.url));
 const table = loadRoutes(FIXTURE);
@@ -33,4 +34,18 @@ test("a model naming an unknown route is an error", () => {
 
 test("the scrubber replaces route hosts and listed terms", () => {
   assert.equal(scrubber(table)("failed on 127.0.0.1:8788 via Acme Cloud"), "failed on [host] via [host]");
+});
+
+test("a non-Claude model with no route entry is a problem, not an Anthropic call", () => {
+  const empty = loadRoutes("/nonexistent/routes.yaml");
+  assert.match(withRoute({ id: "gpt-z" }, empty).route.problem, /No route for gpt-z/);
+  assert.equal(withRoute({ id: "claude-x" }, empty).route.problem, undefined);
+  assert.equal(withRoute({ id: "claude-x" }, empty).route.kind, "anthropic");
+});
+
+test("BENCH_ROUTES naming a missing file is an error", () => {
+  const before = process.env.BENCH_ROUTES;
+  process.env.BENCH_ROUTES = "/nonexistent/routes.yaml";
+  try { assert.throws(() => loadRoutes(), /BENCH_ROUTES/); }
+  finally { if (before === undefined) delete process.env.BENCH_ROUTES; else process.env.BENCH_ROUTES = before; }
 });

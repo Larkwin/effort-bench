@@ -73,6 +73,25 @@ test("scrubbed error", async () => {
   });
 });
 
+test("error text loses route ids, regions, account numbers and the host", async () => {
+  const m = { id: "leaky", route: { kind: "openai-compatible", name: "mock", baseUrl: mock.url, keyEnv: "MOCK_ROUTE_KEY", id: "mock.leaky", extra: {}, scrub: [] } };
+  await assert.rejects(api(m).messages.create(params), (err) => {
+    assert.equal(err.status, 400);
+    for (const leak of [/mock\.leaky/, /us-east-9/, /123456789012/, /127\.0\.0\.1/]) assert.doesNotMatch(err.message, leak);
+    assert.match(err.message, /leaky/);
+    return true;
+  });
+});
+
+test("a stream that ends without a finish reason is an error, not a result", async () => {
+  await assert.rejects(api(model("mock.dropped")).messages.stream(params).finalMessage(), (err) => err.status === null && /ended/i.test(err.message));
+});
+
+test("replies don't carry the host's response id", async () => {
+  assert.equal((await api(model("mock.gpt")).messages.create(params)).id, null);
+  assert.equal((await api(model("mock.gpt")).messages.stream(params).finalMessage()).id, null);
+});
+
 test("routeProblem", () => {
   delete process.env.UNSET_ROUTE_KEY;
   assert.match(routeProblem(model("mock.gpt", { keyEnv: "UNSET_ROUTE_KEY" })), /UNSET_ROUTE_KEY/);

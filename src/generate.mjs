@@ -54,7 +54,7 @@ export function saveGeneration(cfg, run, message, extra) {
     output_tokens: usage.output_tokens ?? null,
     thinking_tokens: usage.output_tokens_details?.thinking_tokens ?? null,
     thinking_blocks: message.content.filter((b) => b.type === "thinking").length,
-    cost_usd: costUsd(usage, run.model.price, { batch: extra.mode === "batch" }),
+    cost_usd: costUsd(message.usage, run.model.price, { batch: extra.mode === "batch" }),
     extraction: { method: ex.method, complete: ex.complete, chatter_chars: ex.chatter_chars, chatter_sample: ex.chatter_sample, html_bytes: ex.html_bytes, html_lines: ex.html_lines },
     code: codeStats(ex.html),
     ...extra.timing,
@@ -157,17 +157,13 @@ export async function runGenerate(cfg, opts) {
 
   const clients = new Map();
   const apiFor = (m) => { if (!clients.has(m.id)) clients.set(m.id, clientFor(m)); return clients.get(m.id); };
+  // Every client is made before the first request, so a missing key stops the run before anything is in flight.
+  for (const r of order) apiFor(r.model);
   await pool(order, opts.concurrency ?? cfg.generation.concurrency, async (run) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
+      let meta;
       try {
-        const meta = await streamOne(apiFor(run.model), cfg, run);
-        spent += meta.cost_usd || 0;
-        done++;
-        const think = meta.thinking_tokens != null ? ` (thinking ${meta.thinking_tokens.toLocaleString()})` : "";
-        const flag = meta.stop_reason !== "end_turn" ? `  STOP=${meta.stop_reason}` : "";
-        const ex = meta.extraction.method === "none" ? "  NO HTML" : `  html ${(meta.extraction.html_bytes / 1024).toFixed(0)}KB`;
-        log(`✓ ${run.id.padEnd(30)} ${(meta.latency_ms / 1000).toFixed(1)}s  out ${meta.output_tokens.toLocaleString()}${think}  ${usd(meta.cost_usd)}${ex}${flag}  [${done}/${order.length}] spent ${usd(spent)}`);
-        return;
+        meta = await streamOne(apiFor(run.model), cfg, run);
       } catch (err) {
         if (keyRefused(run.model, err)) {
           saveError(run, err, "sync", attempt);
@@ -187,6 +183,15 @@ export async function runGenerate(cfg, opts) {
         log(`✗ ${run.id} ${err.status ?? ""} ${err.message.slice(0, 200)}`);
         return;
       }
+      // Saved. Nothing below may throw back into the retry loop: a retry would pay for the run again.
+      spent += meta.cost_usd || 0;
+      done++;
+      const n = (x) => (x == null ? "not reported" : x.toLocaleString());
+      const think = meta.thinking_tokens != null ? ` (thinking ${n(meta.thinking_tokens)})` : "";
+      const flag = meta.stop_reason !== "end_turn" ? `  STOP=${meta.stop_reason}` : "";
+      const ex = meta.extraction.method === "none" ? "  NO HTML" : `  html ${(meta.extraction.html_bytes / 1024).toFixed(0)}KB`;
+      log(`✓ ${run.id.padEnd(30)} ${(meta.latency_ms / 1000).toFixed(1)}s  out ${n(meta.output_tokens)}${think}  ${usd(meta.cost_usd)}${ex}${flag}  [${done}/${order.length}] spent ${usd(spent)}`);
+      return;
     }
   }, () => {
     if (spent >= budget) {
