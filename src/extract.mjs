@@ -53,11 +53,14 @@ export function codeStats(html) {
   };
 }
 
+// Other vendors' model and company names, for blinding source shown to judges.
+const VENDORS = /\b(gpt|openai|grok|xai|kimi|moonshot|qwen|deepseek|glm|zhipu|minimax|mistral|llama|gemma|gemini|nemotron)/i;
+
 // Remove anything that could tell a judge which model wrote the file.
 export function blindSource(html) {
   return (html || "")
-    .replace(/<!--[\s\S]*?-->/g, (c) => (/claude|anthropic|opus|sonnet|haiku|fable|mythos|generated|\bai\b|model/i.test(c) ? "" : c))
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => (/claude|anthropic|opus|sonnet|haiku|fable|mythos/i.test(c) ? "" : c))
+    .replace(/<!--[\s\S]*?-->/g, (c) => (/claude|anthropic|opus|sonnet|haiku|fable|mythos|generated|\bai\b|model/i.test(c) || VENDORS.test(c) ? "" : c))
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => (/claude|anthropic|opus|sonnet|haiku|fable|mythos/i.test(c) || VENDORS.test(c) ? "" : c))
     .replace(/<meta[^>]+name=["']generator["'][^>]*>/gi, "");
 }
 

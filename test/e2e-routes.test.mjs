@@ -113,6 +113,15 @@ test("key failure stops the run", async () => {
   assert.equal(mock.seen.filter((s) => s.model === "mock.forbidden").length, 1);
 });
 
+test("pairwise calibration with a route judge", async () => {
+  const committed = fs.statSync(path.join(ROOT, "results/calibration/runs/fixture-reference__fixed__r01/judge.json")).mtimeMs;
+  const { code, out } = await cli(["calibrate", "--pairwise", "--judge", "mock-gpt", "--config", "test/bench.mock-routes.yaml"]);
+  assert.equal(code, 0, out);
+  assert.match(out, /PASS/);
+  assert.ok(fs.existsSync(path.join(OUT, "calibration", "pairwise", "mock-gpt-medium.json")));
+  assert.equal(fs.statSync(path.join(ROOT, "results/calibration/runs/fixture-reference__fixed__r01/judge.json")).mtimeMs, committed);
+});
+
 test("plan reports a missing route key", async () => {
   const { out } = await cli(["plan", "--config", "test/bench.mock-routes.yaml"], { MOCK_ROUTE_KEY: "" });
   assert.match(out, /MOCK_ROUTE_KEY/);

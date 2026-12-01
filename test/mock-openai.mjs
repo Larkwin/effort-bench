@@ -23,9 +23,10 @@ function images(body) {
 function reply(body) {
   const schema = body.response_format?.json_schema?.schema;
   if (schema?.properties?.winner) {
-    // Prefer the submission whose desktop screenshot is larger, so both orders agree (as test/mock-api.mjs does).
+    // Prefer the submission whose desktop screenshot is smaller, so both orders agree and the three
+    // calibration fixtures rank as they should (reference < almost right < generic in file size).
     const img = images(body);
-    const w = img[0].image_url.url.length >= img[2].image_url.url.length ? "1" : "2";
+    const w = img[0].image_url.url.length <= img[2].image_url.url.length ? "1" : "2";
     return { content: JSON.stringify({ winner: w, strength: "clear", deciding_factor: "visual", evidence: "Mock evidence." }), reasoning: "Comparing.", finish: "stop", usage: { prompt_tokens: 7000, completion_tokens: 900, completion_tokens_details: { reasoning_tokens: 600 } } };
   }
   if (schema) return { content: JSON.stringify(REVIEW), reasoning: "Scoring.", finish: "stop", usage: { prompt_tokens: 14000, completion_tokens: 2500, completion_tokens_details: { reasoning_tokens: 1500 } } };

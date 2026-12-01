@@ -6,7 +6,7 @@ import { runGenerate, generationBatchHandler, measuredAverages, client } from ".
 import { collectBatches, loadBatches } from "./batch.mjs";
 import { runChecks } from "./check.mjs";
 import { runJudge, judgeBatchHandler } from "./judge.mjs";
-import { runPairwise, pairwiseBatchHandler, summarize as pairwiseSummary, compareJudges } from "./pairwise.mjs";
+import { runPairwise, pairwiseBatchHandler, summarize as pairwiseSummary, compareJudges, settings as pairwiseSettings, verdicts } from "./pairwise.mjs";
 import { buildReport, serve } from "./report.mjs";
 import { buildDemoRuns, demoJudge, buildCalibration } from "./demo.mjs";
 import { readJson, ROOT } from "./util.mjs";
@@ -55,6 +55,7 @@ Options
                          Each judge model and effort keeps its own results file
   --limit <n>            pairwise: make at most n judgments (a cheap smoke test for a new judge)
   --compare              pairwise: every judge side by side, plus your votes if --votes is given
+  --pairwise             calibrate: check a pairwise judge (--judge) on the three fixtures instead
 `;
 
 function parseArgs(argv) {
@@ -108,6 +109,36 @@ function plan(cfg, opts) {
   if (open.length) console.log(`Open batches: ${open.map((b) => `${b.kind} ${b.id} (${b.custom_ids.length})`).join(", ")}. Run \`collect\`.`);
 }
 
+// Pairwise calibration for any judge: the three fixtures (reference, almost right, generic) in both orders.
+// Builds them under results/<experiment>/calibration/, never the committed results/calibration/, and reuses
+// the committed fixtures' screenshots when they exist so no browser is needed.
+async function calibratePairwise(cfg, opts) {
+  const cal = { ...cfg, _dir: path.join(cfg._dir, "calibration") };
+  cal._runsDir = path.join(cal._dir, "runs");
+  const fixtures = buildCalibration(cal);
+  const committed = path.join(ROOT, "results", "calibration", "runs");
+  let reuse = true;
+  for (const f of fixtures) {
+    const src = path.join(committed, path.basename(f.dir));
+    if (!fs.existsSync(path.join(src, "checks.json"))) { reuse = false; break; }
+    for (const file of fs.readdirSync(src).filter((x) => x === "checks.json" || x.endsWith(".jpg"))) fs.copyFileSync(path.join(src, file), path.join(f.dir, file));
+  }
+  if (!reuse) await runChecks(cal, { force: true });
+  await runPairwise(cal, { judge: opts.judge, effort: opts.effort, pairs: 1 });
+  const s = pairwiseSettings(cal, opts);
+  const vs = verdicts(readJson(path.join(cal._dir, "pairwise", `${s.key}.json`), { judgments: [] }));
+  const id = (slug) => `fixture-${slug}__fixed__r01`;
+  const want = [["reference", "almost-right"], ["reference", "generic"], ["almost-right", "generic"]];
+  const rows = want.map(([a, b]) => {
+    const v = vs.find((x) => [x.lo, x.hi].includes(id(a)) && [x.lo, x.hi].includes(id(b)));
+    const winner = !v ? "not judged" : v.winner === "tie" ? "tie" : v.winner.replace(/^fixture-|__fixed__r01$/g, "");
+    return [`${a} vs ${b}`, winner, winner === a ? "ok" : "WRONG"];
+  });
+  console.log("\n" + table(rows, ["pair", "winner (both orders)", ""]));
+  const pass = rows.every((r) => r[2] === "ok");
+  console.log(`\n${pass ? "PASS" : "FAIL"}: ${s.label} ${pass ? "ranks" : "does not rank"} reference > almost right > generic.`);
+}
+
 async function collect(cfg, opts) {
   await collectBatches(client(), cfg, { generate: generationBatchHandler(cfg), judge: judgeBatchHandler(cfg), pairwise: pairwiseBatchHandler(cfg) }, { wait: !!opts.wait });
 }
@@ -151,6 +182,7 @@ async function main() {
       if (opts.batch) await collect(cfg, { wait: true });
       return buildReport(cfg);
     case "calibrate": {
+      if (opts.pairwise) return calibratePairwise(cfg, opts);
       const cal = loadConfig(opts.config || "bench.config.yaml", { experiment: "calibration" });
       const fixtures = buildCalibration(cal);
       await runChecks(cal, { force: true });
