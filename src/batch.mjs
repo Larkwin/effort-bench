@@ -5,6 +5,10 @@ import { pathToFileURL } from "node:url";
 import { readJson, writeJson, log, sleep, errorDetail, ROOT } from "./util.mjs";
 
 const file = (cfg) => path.join(cfg._dir, "batches.json");
+// A batch module's own job details (which can name the host) live beside it, gitignored.
+const localFile = (cfg) => path.join(cfg._dir, "batches.local.json");
+const loadJobs = (cfg) => readJson(localFile(cfg), {});
+const saveJob = (cfg, id, job) => { const all = loadJobs(cfg); all[id] = job; writeJson(localFile(cfg), all); };
 export const loadBatches = (cfg) => readJson(file(cfg), []);
 const saveBatches = (cfg, list) => writeJson(file(cfg), list);
 
@@ -93,8 +97,9 @@ export const loadBatchModule = (route) => import(pathToFileURL(path.resolve(ROOT
 export async function submitRouteBatch(cfg, kind, model, requests) {
   const mod = await loadBatchModule(model.route);
   const job = await mod.submit({ requests, model, route: model.route, options: model.route.batch, log });
+  saveJob(cfg, job.id, job);
   const list = loadBatches(cfg);
-  list.push({ id: job.id, kind, route: model.route.name, model: model.id, job, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), collected: false });
+  list.push({ id: job.id, kind, module: true, model: model.id, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), collected: false });
   saveBatches(cfg, list);
   log(`Submitted ${kind} batch ${job.id} for ${model.id}: ${requests.length} requests. Run \`collect\` later, or pass --wait.`);
   return job;
@@ -104,16 +109,21 @@ async function collectRouteBatch(cfg, b, handlers, list) {
   const model = [...(cfg.models || []), ...(cfg.judges || [])].find((m) => m.id === b.model);
   if (!model?.route?.batch) { log(`${b.kind} batch ${b.id}: model ${b.model} has no batch module in the route table now; skipping.`); return false; }
   const mod = await loadBatchModule(model.route);
-  const ctx = { job: b.job, model, route: model.route, options: model.route.batch, log };
+  const job = loadJobs(cfg)[b.id] || b.job;
+  const ctx = { job, model, route: model.route, options: model.route.batch, log };
   const st = await mod.status(ctx);
   // A module may keep state in its job between polls (e.g. follow-up rounds); save it either way.
-  saveBatches(cfg, list);
+  saveJob(cfg, b.id, job);
   if (!st.ended) { log(`${b.kind} batch ${b.id}: ${st.state} (${JSON.stringify(st.counts || {})})`); return false; }
   const timing = { batch_id: b.id, batch_created_at: st.created_at ?? b.created_at, batch_ended_at: st.ended_at ?? null };
   let n = 0;
-  for await (const entry of mod.results(ctx)) { await handlers[b.kind](entry, timing, b); n++; }
+  const counts = { succeeded: 0, errored: 0 };
+  for await (const entry of mod.results(ctx)) { await handlers[b.kind](entry, timing, b); n++; counts[entry.result.type === "succeeded" ? "succeeded" : "errored"]++; }
   await mod.cleanup?.(ctx);
-  b.collected = true; b.ended_at = timing.batch_ended_at; b.request_counts = st.counts;
+  saveJob(cfg, b.id, job);
+  // Only neutral fields in the committed record.
+  delete b.job; delete b.route;
+  b.collected = true; b.ended_at = timing.batch_ended_at; b.request_counts = counts;
   saveBatches(cfg, list);
   log(`Collected ${n} results from ${b.kind} batch ${b.id}.`);
   return true;
@@ -131,7 +141,7 @@ export async function collectBatches(client, cfg, handlers, { wait = false, poll
     if (!open.length) { log("No open batches."); return; }
     let still = 0;
     for (const b of open) {
-      if (b.route) { if (!(await collectRouteBatch(cfg, b, handlers, list))) still++; continue; }
+      if (b.module || b.route) { if (!(await collectRouteBatch(cfg, b, handlers, list))) still++; continue; }
       const client = anthropic();
       const status = await client.messages.batches.retrieve(b.id);
       const c = status.request_counts || {};

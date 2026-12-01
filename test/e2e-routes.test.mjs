@@ -174,12 +174,17 @@ test("a route with a batch module: submit, collect, half-price cost, cleanup", a
   assert.equal(sub.code, 0, sub.out);
   const batches = read(path.join(OUT_BATCH, "batches.json"));
   assert.equal(batches.length, 1);
-  assert.equal(batches[0].route, "batchy");
+  // The committed record stays neutral: no route name, no module job details (those can name the host).
+  assert.equal(batches[0].module, true);
+  assert.equal(batches[0].route, undefined);
+  assert.equal(batches[0].job, undefined);
+  const local = read(path.join(OUT_BATCH, "batches.local.json"));
+  assert.equal(local[batches[0].id].id, batches[0].id);
   assert.deepEqual(batches[0].custom_ids.sort(), ["mock-batchy__high__r01", "mock-batchy__low__r01"]);
   // First collect: not ended yet, but the job's own state (changed by the module) must be kept.
   const first = await cli(["collect", "--config", "test/bench.mock-batch.yaml"], env);
   assert.equal(first.code, 0, first.out);
-  assert.equal(read(path.join(OUT_BATCH, "batches.json"))[0].job.polls, 1);
+  assert.equal(read(path.join(OUT_BATCH, "batches.local.json"))[batches[0].id].polls, 1);
   assert.equal(read(path.join(OUT_BATCH, "batches.json"))[0].collected, false);
   const col = await cli(["collect", "--config", "test/bench.mock-batch.yaml"], env);
   assert.equal(col.code, 0, col.out);
@@ -187,7 +192,10 @@ test("a route with a batch module: submit, collect, half-price cost, cleanup", a
   assert.equal(meta.mode, "batch");
   assert.equal(meta.cost_usd, (2000 * 1 + 10000 * 4) / 1e6 / 2);
   assert.equal(meta.extraction.complete, true);
-  assert.equal(read(path.join(OUT_BATCH, "batches.json"))[0].collected, true);
+  const done = read(path.join(OUT_BATCH, "batches.json"))[0];
+  assert.equal(done.collected, true);
+  assert.deepEqual(done.request_counts, { succeeded: 2, errored: 0 });
+  assert.equal(done.job, undefined);
   const state = read(path.join(OUT_BATCH, "fake-state.json"));
   assert.equal(state.jobs["fake-1"].cleaned, true);
   assert.deepEqual(state.jobs["fake-1"].efforts.sort(), ["high", "low"]);
