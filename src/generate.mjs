@@ -1,23 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import { plannedRuns, runState, existingRuns } from "./config.mjs";
-import { providerFor, providerName, isImplemented, nativeEffort } from "./providers/index.mjs";
+import { providerFor, providerName, routeProblem, nativeEffort, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { extractHtml, codeStats } from "./extract.mjs";
 import { writeJson, readJson, costUsd, pool, shuffle, log, usd, sha, sleep } from "./util.mjs";
-import { submitBatch, pendingIds } from "./batch.mjs";
+import { submitBatch, submitRouteBatch, pendingIds } from "./batch.mjs";
+import { routeCaps, spendByRoute, pendingByRoute } from "./spend.mjs";
 
-// Every call site still speaks the Anthropic Messages API, so this is the Anthropic client. When a second
-// provider exists, generation and judging will ask providerFor(model) for theirs (docs/providers.md).
+// The Anthropic client, for batches, `collect` and `doctor`. Synchronous calls use clientFor(model), which
+// returns a client with the same surface for whichever kind of endpoint serves the model.
 export const client = () => providerFor({ provider: "anthropic" }).client();
+export const clientFor = (model) => providerFor(model).client(model);
+const maxTokensFor = (cfg, model) => model.route?.maxTokens ?? cfg.generation.max_tokens;
 
 export function genParams(cfg, run) {
   const p = {
     model: run.model.id,
-    max_tokens: cfg.generation.max_tokens,
+    max_tokens: maxTokensFor(cfg, run.model),
     messages: [{ role: "user", content: cfg.promptText }],
-    output_config: { effort: nativeEffort(run.model, run.effort) },
     thinking: { type: "adaptive", display: cfg.generation.thinking_display },
   };
+  if (run.effort !== "default") p.output_config = { effort: nativeEffort(run.model, run.effort) };
   if (cfg.systemText) p.system = cfg.systemText;
   return p;
 }
@@ -29,6 +32,8 @@ export function saveGeneration(cfg, run, message, extra) {
   const thinking = message.content.filter((b) => b.type === "thinking").map((b) => b.thinking).filter(Boolean).join("\n\n---\n\n");
   const ex = extractHtml(text);
   writeJson(path.join(run.dir, "response.json"), message);
+  // The host's own reply, for local debugging only (gitignored: it can name the host).
+  if (message.raw) writeJson(path.join(run.dir, "response.raw.json"), message.raw);
   if (ex.html) fs.writeFileSync(path.join(run.dir, "output.html"), ex.html);
   if (thinking) fs.writeFileSync(path.join(run.dir, "thinking.md"), thinking);
   const usage = message.usage || {};
@@ -42,7 +47,7 @@ export function saveGeneration(cfg, run, message, extra) {
     n: run.n,
     mode: extra.mode,
     prompt_sha: sha(cfg.promptText + (cfg.systemText || "")),
-    max_tokens: cfg.generation.max_tokens,
+    max_tokens: maxTokensFor(cfg, run.model),
     thinking_display: cfg.generation.thinking_display,
     stop_reason: message.stop_reason,
     usage,
@@ -50,7 +55,7 @@ export function saveGeneration(cfg, run, message, extra) {
     output_tokens: usage.output_tokens ?? null,
     thinking_tokens: usage.output_tokens_details?.thinking_tokens ?? null,
     thinking_blocks: message.content.filter((b) => b.type === "thinking").length,
-    cost_usd: costUsd(usage, run.model.price, { batch: extra.mode === "batch" }),
+    cost_usd: costUsd(message.usage, run.model.price, { batch: extra.mode === "batch" }),
     extraction: { method: ex.method, complete: ex.complete, chatter_chars: ex.chatter_chars, chatter_sample: ex.chatter_sample, html_bytes: ex.html_bytes, html_lines: ex.html_lines },
     code: codeStats(ex.html),
     ...extra.timing,
@@ -114,29 +119,50 @@ export async function runGenerate(cfg, opts) {
     return true;
   });
   if (!todo.length) { log(`Nothing to generate (${all.length} planned runs are done or pending in a batch).`); return; }
-  const notYet = [...new Set(todo.filter((r) => !isImplemented(r.model)).map((r) => `${r.model.id} (${providerName(r.model)})`))];
-  if (notYet.length) {
-    log(`These models use a provider that isn't implemented yet: ${notYet.join(", ")}. Leave them out with --models, or see docs/providers.md.`);
+  const problems = [...new Set(todo.map((r) => routeProblem(r.model)).filter(Boolean))];
+  if (problems.length) {
+    log(`Can't run every selected model: ${problems.join(" ")} Leave them out with --models.`);
     return;
   }
 
-  const api = client();
   if (opts.batch) {
-    // A batch can't be stopped part-way the way a synchronous run can, so check the estimate up front.
+    // Anthropic models batch through the Messages Batches API; other routes only if they name a batch module.
+    const notBatchable = [...new Set(todo.filter((r) => providerName(r.model) !== "anthropic" && !r.model.route?.batch).map((r) => r.model.id))];
+    if (notBatchable.length) {
+      log(`--batch works for models on the Anthropic API and on routes with a batch module. Not batchable: ${notBatchable.join(", ")}. Run them without --batch, or split the run with --models.`);
+      return;
+    }
+    // A batch can't be stopped part-way the way a synchronous run can, so check the estimate up front:
+    // against the experiment budget, and against each route's own cap.
     const meas = measuredAverages(cfg), promptTok = cfg.promptText.length / 3.6;
-    const est = todo.reduce((s, r) => {
+    const estOf = (r) => {
       const m = meas[`${r.model.id}|${r.effort}`];
       const out = m ? m.out / m.n : cfg.estimate_output_tokens?.[r.effort] ?? 20000;
-      return s + ((m ? m.inp / m.n : promptTok) * r.model.price.input + out * r.model.price.output) / 1e6 / 2;
-    }, 0);
+      return ((m ? m.inp / m.n : promptTok) * r.model.price.input + out * r.model.price.output) / 1e6 / 2;
+    };
+    const est = todo.reduce((s, r) => s + estOf(r), 0);
     const budget = opts.budget ?? cfg.generation.budget_usd, spent = spentSoFar(cfg);
     if (spent + est > budget && !opts.force) {
       log(`This batch is estimated at ${usd(est)}; with ${usd(spent)} already spent that passes the ${usd(budget)} budget. Raise it with --budget, or pass --force.`);
       return;
     }
+    const byRoute = spendByRoute(cfg), pendingRoutes = pendingByRoute(cfg);
+    for (const route of new Map(todo.map((r) => [r.model.route?.name, r.model.route])).values()) {
+      if (route?.budgetUsd == null) continue;
+      const routeEst = todo.filter((r) => r.model.route?.name === route.name).reduce((s, r) => s + estOf(r), 0);
+      const routeSpent = (byRoute.get(route.name)?.total || 0) + (pendingRoutes.get(route.name) || 0);
+      if (routeSpent + routeEst > route.budgetUsd && !opts.force) {
+        log(`The ${route.name} part of this batch is estimated at ${usd(routeEst)}; with ${usd(routeSpent)} already spent or in open batches that passes the route's cap of ${usd(route.budgetUsd)}. Raise budget_usd in the route table, leave its models out with --models, or pass --force.`);
+        return;
+      }
+    }
     log(`Batch estimate ${usd(est)} (already spent ${usd(spent)} of ${usd(budget)}).`);
-    const requests = todo.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) }));
-    await submitBatch(api, cfg, "generate", requests);
+    const anthropicRuns = todo.filter((r) => providerName(r.model) === "anthropic");
+    if (anthropicRuns.length) await submitBatch(client(), cfg, "generate", anthropicRuns.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })));
+    for (const model of new Map(todo.filter((r) => providerName(r.model) !== "anthropic").map((r) => [r.model.id, r.model])).values()) {
+      const runs = todo.filter((r) => r.model.id === model.id);
+      await submitRouteBatch(cfg, "generate", model, runs.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })), { estimate: runs.reduce((s, r) => s + estOf(r), 0) });
+    }
     return;
   }
 
@@ -146,18 +172,25 @@ export async function runGenerate(cfg, opts) {
   let done = 0, stopped = false;
   log(`Generating ${order.length} runs, concurrency ${cfg.generation.concurrency}, already spent ${usd(spent)} of ${usd(budget)} budget.`);
 
+  const clients = new Map();
+  const apiFor = (m) => { if (!clients.has(m.id)) clients.set(m.id, clientFor(m)); return clients.get(m.id); };
+  // Every client is made before the first request, so a missing key stops the run before anything is in flight.
+  for (const r of order) apiFor(r.model);
+  const caps = routeCaps(cfg);
   await pool(order, opts.concurrency ?? cfg.generation.concurrency, async (run) => {
+    if (caps.over(run.model)) return;
     for (let attempt = 1; attempt <= 3; attempt++) {
+      let meta;
       try {
-        const meta = await streamOne(api, cfg, run);
-        spent += meta.cost_usd || 0;
-        done++;
-        const think = meta.thinking_tokens != null ? ` (thinking ${meta.thinking_tokens.toLocaleString()})` : "";
-        const flag = meta.stop_reason !== "end_turn" ? `  STOP=${meta.stop_reason}` : "";
-        const ex = meta.extraction.method === "none" ? "  NO HTML" : `  html ${(meta.extraction.html_bytes / 1024).toFixed(0)}KB`;
-        log(`✓ ${run.id.padEnd(30)} ${(meta.latency_ms / 1000).toFixed(1)}s  out ${meta.output_tokens.toLocaleString()}${think}  ${usd(meta.cost_usd)}${ex}${flag}  [${done}/${order.length}] spent ${usd(spent)}`);
-        return;
+        meta = await streamOne(apiFor(run.model), cfg, run);
       } catch (err) {
+        if (keyRefused(run.model, err)) {
+          saveError(run, err, "sync", attempt);
+          done++;
+          if (!stopped) log(refusedMessage(run.model, err));
+          stopped = true;
+          return;
+        }
         const retryable = !err.status || err.status === 429 || err.status >= 500 || /overloaded/i.test(err.message);
         if (attempt < 3 && retryable) {
           log(`… ${run.id} attempt ${attempt} failed (${err.status ?? ""} ${err.message.slice(0, 120)}), retrying`);
@@ -169,6 +202,16 @@ export async function runGenerate(cfg, opts) {
         log(`✗ ${run.id} ${err.status ?? ""} ${err.message.slice(0, 200)}`);
         return;
       }
+      // Saved. Nothing below may throw back into the retry loop: a retry would pay for the run again.
+      spent += meta.cost_usd || 0;
+      caps.add(run.model, meta.cost_usd);
+      done++;
+      const n = (x) => (x == null ? "not reported" : x.toLocaleString());
+      const think = meta.thinking_tokens != null ? ` (thinking ${n(meta.thinking_tokens)})` : "";
+      const flag = meta.stop_reason !== "end_turn" ? `  STOP=${meta.stop_reason}` : "";
+      const ex = meta.extraction.method === "none" ? "  NO HTML" : `  html ${(meta.extraction.html_bytes / 1024).toFixed(0)}KB`;
+      log(`✓ ${run.id.padEnd(30)} ${(meta.latency_ms / 1000).toFixed(1)}s  out ${n(meta.output_tokens)}${think}  ${usd(meta.cost_usd)}${ex}${flag}  [${done}/${order.length}] spent ${usd(spent)}`);
+      return;
     }
   }, () => {
     if (spent >= budget) {

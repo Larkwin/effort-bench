@@ -12,12 +12,33 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
 MODELS = ["opus-5-5", "fable-5-1", "sonnet-5-5", "haiku-5-5"]
 EFFORTS = ["low", "medium", "high", "xhigh"]
+# For experiments with models that have no effort setting: their single level, "default", sorts first.
+EFFORT_ORDER = ["default"] + EFFORTS
 LABEL = {"opus-5-5": "Opus 5.5", "fable-5-1": "Fable 5.1", "sonnet-5-5": "Sonnet 5.5", "haiku-5-5": "Haiku 5.5"}
 
 model = lambda run_id: run_id.split("__")[0]
 effort = lambda run_id: run_id.split("__")[1]
 setting = lambda run_id: "__".join(run_id.split("__")[:2])
 SETTINGS = [f"{m}__{e}" for m in MODELS for e in EFFORTS]
+
+
+def models_in(runs):
+    """Model short names in the order they first appear in run ids, for experiments beyond the four Claude models."""
+    seen = []
+    for run_id in runs:
+        if model(run_id) not in seen:
+            seen.append(model(run_id))
+    return seen
+
+
+def delivery(meta):
+    """What a finished run delivered: "complete", "partial" (cut off), "none" (no HTML), or None (errored)."""
+    if not meta or meta.get("error") or not meta.get("model"):
+        return None
+    ex = meta.get("extraction") or {}
+    if not ex or ex.get("method") == "none":
+        return "none"
+    return "complete" if ex.get("complete") else "partial"
 
 
 def read(path, default=None):

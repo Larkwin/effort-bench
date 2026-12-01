@@ -1,0 +1,1193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Even Keel — Split trip expenses fairly</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --harbour: #1F3A4D;
+      --harbour-light: #2a4f66;
+      --signal: #C2462B;
+      --signal-light: #d65a42;
+      --bg: #F7F5F2;
+      --bg-card: #FFFFFF;
+      --fg: #1a1a1a;
+      --fg-muted: #5c6b73;
+      --border: #d4d0ca;
+      --border-focus: #1F3A4D;
+      --positive: #2E7D5A;
+      --negative: #C2462B;
+      --shadow-sm: 0 1px 2px rgba(31, 58, 77, 0.06);
+      --shadow-md: 0 4px 12px rgba(31, 58, 77, 0.08);
+      --shadow-lg: 0 8px 24px rgba(31, 58, 77, 0.12);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(180deg, #EDE9E3 0%, var(--bg) 100%);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--harbour);
+      outline-offset: 2px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.625rem 1.25rem;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      border: none;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--harbour);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--harbour-light);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--harbour);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(31, 58, 77, 0.08);
+    }
+
+    .btn-danger {
+      background: transparent;
+      color: var(--signal);
+      padding: 0.35rem 0.6rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+    }
+
+    .btn-danger:hover {
+      background: rgba(194, 70, 43, 0.1);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 0.625rem 0.875rem;
+      font-family: inherit;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      color: var(--fg);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="text"]:hover,
+    input[type="number"]:hover,
+    select:hover {
+      border-color: #b8b3ab;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(31, 58, 77, 0.12);
+      outline: none;
+    }
+
+    input[type="checkbox"] {
+      width: 1.125rem;
+      height: 1.125rem;
+      accent-color: var(--harbour);
+      cursor: pointer;
+    }
+
+    label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--fg);
+      margin-bottom: 0.375rem;
+    }
+
+    .form-error {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      margin-top: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      background: rgba(194, 70, 43, 0.1);
+      border-radius: var(--radius-sm);
+      font-size: 0.875rem;
+      color: var(--signal);
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 1.5rem;
+    }
+
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .animate-in {
+      animation: fadeInUp 0.4s ease forwards;
+    }
+
+    .stagger-1 { animation-delay: 0.05s; opacity: 0; }
+    .stagger-2 { animation-delay: 0.1s; opacity: 0; }
+    .stagger-3 { animation-delay: 0.15s; opacity: 0; }
+    .stagger-4 { animation-delay: 0.2s; opacity: 0; }
+
+    header {
+      padding: 1.75rem 1rem;
+      text-align: center;
+      border-bottom: 1px solid rgba(31, 58, 77, 0.08);
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.625rem;
+      font-family: 'Fraunces', serif;
+      font-size: 1.375rem;
+      font-weight: 700;
+      color: var(--harbour);
+      text-decoration: none;
+    }
+
+    .logo-icon {
+      width: 28px;
+      height: 28px;
+      color: var(--harbour);
+    }
+
+    .tagline {
+      margin-top: 0.375rem;
+      font-size: 0.875rem;
+      color: var(--fg-muted);
+    }
+
+    main {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 1.25rem 1rem 3rem;
+    }
+
+    main[data-testid="app"] {
+      display: block;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Fraunces', serif;
+      font-weight: 600;
+      color: var(--harbour);
+      line-height: 1.25;
+    }
+
+    .section {
+      animation: fadeInUp 0.5s ease forwards;
+    }
+
+    .section + .section {
+      margin-top: 1.5rem;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .section-title {
+      font-size: 1.125rem;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .form-row input {
+      flex: 1;
+    }
+
+    .people-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      min-height: 2.5rem;
+    }
+
+    .person-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.375rem 0.75rem;
+      background: rgba(31, 58, 77, 0.06);
+      border-radius: 100px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--harbour);
+      transition: background-color 0.15s ease;
+    }
+
+    .person-chip:hover {
+      background: rgba(31, 58, 77, 0.1);
+    }
+
+    .person-remove {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 1rem;
+      height: 1rem;
+      margin-left: 0.125rem;
+      background: transparent;
+      border: none;
+      border-radius: 50%;
+      color: var(--fg-muted);
+      cursor: pointer;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .person-remove:hover {
+      color: var(--signal);
+      background: rgba(194, 70, 43, 0.15);
+    }
+
+    .person-remove svg {
+      width: 0.875rem;
+      height: 0.875rem;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      text-align: center;
+      color: var(--fg-muted);
+    }
+
+    .empty-icon {
+      width: 2.5rem;
+      height: 2.5rem;
+      margin-bottom: 0.75rem;
+      opacity: 0.5;
+    }
+
+    .expense-form {
+      display: grid;
+      gap: 1rem;
+    }
+
+    .expense-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    @media (max-width: 400px) {
+      .expense-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .split-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      padding: 0.75rem;
+      background: rgba(31, 58, 77, 0.03);
+      border-radius: var(--radius-sm);
+    }
+
+    .split-option {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    .expenses-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .expense-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem;
+      padding: 1rem;
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      border: 1px solid rgba(31, 58, 77, 0.06);
+      transition: box-shadow 0.15s ease;
+      animation: fadeIn 0.3s ease forwards;
+    }
+
+    .expense-item:hover {
+      box-shadow: var(--shadow-md);
+    }
+
+    .expense-main {
+      min-width: 0;
+    }
+
+    .expense-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-bottom: 0.375rem;
+    }
+
+    .expense-desc {
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .expense-amount {
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 600;
+      color: var(--harbour);
+    }
+
+    .expense-meta {
+      font-size: 0.8125rem;
+      color: var(--fg-muted);
+    }
+
+    .expense-meta strong {
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .expense-delete {
+      align-self: flex-start;
+    }
+
+    .balances-grid {
+      display: grid;
+      gap: 0.625rem;
+      margin-top: 0.75rem;
+    }
+
+    .balance-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1rem;
+      background: rgba(31, 58, 77, 0.03);
+      border-radius: var(--radius-sm);
+      transition: background-color 0.15s ease;
+    }
+
+    .balance-item:hover {
+      background: rgba(31, 58, 77, 0.06);
+    }
+
+    .balance-name {
+      font-weight: 500;
+    }
+
+    .balance-amount {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .balance-positive {
+      color: var(--positive);
+    }
+
+    .balance-negative {
+      color: var(--negative);
+    }
+
+    .balance-zero {
+      color: var(--fg-muted);
+    }
+
+    .transfers-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+
+    .transfer-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1rem;
+      background: linear-gradient(135deg, rgba(31, 58, 77, 0.04) 0%, rgba(31, 58, 77, 0.08) 100%);
+      border-radius: var(--radius-sm);
+      font-size: 0.9375rem;
+    }
+
+    .transfer-arrow {
+      color: var(--fg-muted);
+    }
+
+    .transfer-amount {
+      margin-left: auto;
+      font-weight: 600;
+      color: var(--harbour);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .settled-message {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 1rem;
+      background: rgba(46, 125, 90, 0.08);
+      border-radius: var(--radius-sm);
+      color: var(--positive);
+      font-weight: 500;
+      text-align: center;
+    }
+
+    .settled-icon {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+
+    @media (min-width: 480px) {
+      header {
+        padding: 2rem 1rem;
+      }
+
+      .logo {
+        font-size: 1.5rem;
+      }
+
+      main {
+        padding: 2rem 1.5rem 3rem;
+      }
+
+      .card {
+        padding: 1.75rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="#" class="logo">
+      <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 13.5c2.5-2.5 5.5-4 8-4s5.5 1.5 8 4"/>
+        <path d="M2 9c3-3 6-4.5 10-4.5s7 1.5 10 4.5"/>
+        <path d="M6 17c1.5-1.5 3.5-2.5 6-2.5s4.5 1 6 2.5"/>
+      </svg>
+      Even Keel
+    </a>
+    <p class="tagline">Split trip expenses fairly</p>
+  </header>
+
+  <main data-testid="app">
+    <section class="section card stagger-1 animate-in" aria-labelledby="people-heading">
+      <div class="section-header">
+        <h2 id="people-heading" class="section-title">People on the trip</h2>
+      </div>
+      <form id="add-person-form" class="form-row" aria-label="Add a person">
+        <label for="person-name" class="sr-only">Name</label>
+        <input 
+          type="text" 
+          id="person-name" 
+          data-testid="person-name" 
+          placeholder="Enter a name"
+          autocomplete="off"
+          maxlength="50"
+        >
+        <button type="submit" class="btn btn-primary" data-testid="add-person">Add</button>
+      </form>
+      <div id="person-error" aria-live="polite"></div>
+      <div id="people-list" class="people-list" role="list" aria-label="People on trip"></div>
+    </section>
+
+    <section class="section card stagger-2 animate-in" aria-labelledby="expense-heading">
+      <div class="section-header">
+        <h2 id="expense-heading" class="section-title">Add an expense</h2>
+      </div>
+      <form id="add-expense-form" class="expense-form" aria-label="Add an expense">
+        <div class="expense-row">
+          <div>
+            <label for="expense-desc">Description</label>
+            <input 
+              type="text" 
+              id="expense-desc" 
+              data-testid="expense-desc" 
+              placeholder="What was it for?"
+              autocomplete="off"
+              maxlength="100"
+            >
+          </div>
+          <div>
+            <label for="expense-amount">Amount (CAD)</label>
+            <input 
+              type="number" 
+              id="expense-amount" 
+              data-testid="expense-amount" 
+              placeholder="0.00"
+              min="0.01"
+              step="0.01"
+              inputmode="decimal"
+            >
+          </div>
+        </div>
+        <div class="expense-row">
+          <div>
+            <label for="expense-payer">Who paid?</label>
+            <select id="expense-payer" data-testid="expense-payer">
+              <option value="">Select person</option>
+            </select>
+          </div>
+        </div>
+        <fieldset>
+          <legend class="sr-only">Split between</legend>
+          <label>Split between</label>
+          <div id="expense-split" data-testid="expense-split" class="split-options" role="group" aria-label="Select who to split between">
+            <p class="empty-state" style="padding: 0.5rem; font-size: 0.875rem;">Add people first</p>
+          </div>
+        </fieldset>
+        <div id="expense-error" aria-live="polite"></div>
+        <button type="submit" class="btn btn-primary" data-testid="add-expense" style="justify-self: start;">Add expense</button>
+      </form>
+    </section>
+
+    <section class="section card stagger-3 animate-in" aria-labelledby="expenses-list-heading">
+      <div class="section-header">
+        <h2 id="expenses-list-heading" class="section-title">Expenses</h2>
+      </div>
+      <div id="expenses-container" role="list" aria-label="Expense list">
+        <div class="empty-state">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <p>No expenses yet</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section card stagger-4 animate-in" aria-labelledby="balances-heading">
+      <div class="section-header">
+        <h2 id="balances-heading" class="section-title">Balances</h2>
+      </div>
+      <div id="balances-container" aria-live="polite">
+        <div class="empty-state">
+          <p>Add people and expenses to see balances</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section card animate-in" style="animation-delay: 0.25s; opacity: 0;" aria-labelledby="settle-heading">
+      <div class="section-header">
+        <h2 id="settle-heading" class="section-title">Settle up</h2>
+      </div>
+      <div id="settle-container" aria-live="polite">
+        <div class="empty-state">
+          <p>Add expenses to see how to settle up</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function() {
+      // Currency formatter
+      const cad = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+      
+      // State
+      let state = {
+        people: [],
+        expenses: []
+      };
+
+      // Load from localStorage
+      function loadState() {
+        try {
+          const saved = localStorage.getItem('evenkeel');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            state.people = Array.isArray(parsed.people) ? parsed.people : [];
+            state.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+          }
+        } catch (e) {
+          console.error('Failed to load state:', e);
+        }
+      }
+
+      // Save to localStorage
+      function saveState() {
+        try {
+          localStorage.setItem('evenkeel', JSON.stringify(state));
+        } catch (e) {
+          console.error('Failed to save state:', e);
+        }
+      }
+
+      // Render people list
+      function renderPeople() {
+        const container = document.getElementById('people-list');
+        const payerSelect = document.getElementById('expense-payer');
+        const splitContainer = document.getElementById('expense-split');
+        
+        if (state.people.length === 0) {
+          container.innerHTML = '';
+          payerSelect.innerHTML = '<option value="">Select person</option>';
+          splitContainer.innerHTML = '<p class="empty-state" style="padding: 0.5rem; font-size: 0.875rem;">Add people first</p>';
+          return;
+        }
+
+        // People chips
+        container.innerHTML = state.people.map((name, i) => `
+          <div class="person-chip" data-testid="person" role="listitem">
+            <span>${escapeHtml(name)}</span>
+            <button type="button" class="person-remove" aria-label="Remove ${escapeHtml(name)}" data-index="${i}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+        `).join('');
+
+        // Payer dropdown
+        payerSelect.innerHTML = '<option value="">Select person</option>' + 
+          state.people.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+
+        // Split checkboxes
+        splitContainer.innerHTML = state.people.map(name => `
+          <label class="split-option">
+            <input type="checkbox" value="${escapeHtml(name)}" checked>
+            <span>${escapeHtml(name)}</span>
+          </label>
+        `).join('');
+      }
+
+      // Render expenses list
+      function renderExpenses() {
+        const container = document.getElementById('expenses-container');
+        
+        if (state.expenses.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+              <p>No expenses yet</p>
+            </div>
+          `;
+          return;
+        }
+
+        // Newest first
+        const sorted = [...state.expenses].reverse();
+        container.innerHTML = sorted.map(exp => `
+          <div class="expense-item" data-testid="expense" role="listitem" data-id="${exp.id}">
+            <div class="expense-main">
+              <div class="expense-header">
+                <span class="expense-desc">${escapeHtml(exp.description)}</span>
+                <span class="expense-amount">${cad.format(exp.cents / 100)}</span>
+              </div>
+              <p class="expense-meta">
+                <strong>${escapeHtml(exp.payer)}</strong> paid, split between ${exp.split.map(s => escapeHtml(s)).join(', ')}
+              </p>
+            </div>
+            <button type="button" class="btn btn-danger expense-delete" data-testid="delete-expense" data-id="${exp.id}" aria-label="Remove ${escapeHtml(exp.description)}">
+              Remove
+            </button>
+          </div>
+        `).join('');
+      }
+
+      // Calculate balances
+      function calculateBalances() {
+        const balances = {};
+        state.people.forEach(name => {
+          balances[name] = 0;
+        });
+
+        state.expenses.forEach(exp => {
+          // Add to payer's balance (they paid, so they're owed)
+          if (balances.hasOwnProperty(exp.payer)) {
+            balances[exp.payer] += exp.cents;
+          }
+
+          // Subtract each person's share
+          const splitPeople = exp.split.filter(name => state.people.includes(name));
+          if (splitPeople.length > 0) {
+            const shares = calculateShares(exp.cents, splitPeople);
+            splitPeople.forEach((name, i) => {
+              if (balances.hasOwnProperty(name)) {
+                balances[name] -= shares[i];
+              }
+            });
+          }
+        });
+
+        return balances;
+      }
+
+      // Calculate equal shares with leftover distribution
+      function calculateShares(totalCents, splitPeople) {
+        const n = splitPeople.length;
+        const baseShare = Math.floor(totalCents / n);
+        const leftover = totalCents - (baseShare * n);
+        
+        const shares = new Array(n).fill(baseShare);
+        
+        // Distribute leftover to people in order they were added
+        // Find indices in the original people array
+        const peopleOrder = state.people;
+        const peopleWithIndex = splitPeople.map(name => ({
+          name,
+          index: peopleOrder.indexOf(name)
+        }));
+        peopleWithIndex.sort((a, b) => a.index - b.index);
+        
+        for (let i = 0; i < leftover; i++) {
+          const personName = peopleWithIndex[i].name;
+          const splitIndex = splitPeople.indexOf(personName);
+          shares[splitIndex] += 1;
+        }
+        
+        return shares;
+      }
+
+      // Render balances
+      function renderBalances() {
+        const container = document.getElementById('balances-container');
+        
+        if (state.people.length === 0) {
+          container.innerHTML = '<div class="empty-state"><p>Add people and expenses to see balances</p></div>';
+          return;
+        }
+
+        const balances = calculateBalances();
+        
+        if (state.expenses.length === 0) {
+          container.innerHTML = state.people.map(name => `
+            <div class="balance-item" data-testid="balance" data-person="${escapeHtml(name)}" data-cents="0">
+              <span class="balance-name">${escapeHtml(name)}</span>
+              <span class="balance-amount balance-zero">${cad.format(0)}</span>
+            </div>
+          `).join('');
+          return;
+        }
+
+        container.innerHTML = state.people.map(name => {
+          const cents = balances[name] || 0;
+          const amount = cad.format(Math.abs(cents) / 100);
+          let cls = 'balance-zero';
+          let display = amount;
+          
+          if (cents > 0) {
+            cls = 'balance-positive';
+            display = '+' + amount;
+          } else if (cents < 0) {
+            cls = 'balance-negative';
+            display = '-' + amount;
+          }
+          
+          return `
+            <div class="balance-item" data-testid="balance" data-person="${escapeHtml(name)}" data-cents="${cents}">
+              <span class="balance-name">${escapeHtml(name)}</span>
+              <span class="balance-amount ${cls}">${display}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Calculate settlement transfers
+      function calculateTransfers() {
+        const balances = calculateBalances();
+        const creditors = [];
+        const debtors = [];
+
+        Object.entries(balances).forEach(([name, cents]) => {
+          if (cents > 0) {
+            creditors.push({ name, cents });
+          } else if (cents < 0) {
+            debtors.push({ name, cents: -cents });
+          }
+        });
+
+        // Sort by amount (largest first for efficiency)
+        creditors.sort((a, b) => b.cents - a.cents);
+        debtors.sort((a, b) => b.cents - a.cents);
+
+        const transfers = [];
+        let i = 0, j = 0;
+
+        while (i < creditors.length && j < debtors.length) {
+          const creditor = creditors[i];
+          const debtor = debtors[j];
+          
+          const amount = Math.min(creditor.cents, debtor.cents);
+          
+          if (amount > 0) {
+            transfers.push({
+              from: debtor.name,
+              to: creditor.name,
+              cents: amount
+            });
+          }
+
+          creditor.cents -= amount;
+          debtor.cents -= amount;
+
+          if (creditor.cents === 0) i++;
+          if (debtor.cents === 0) j++;
+        }
+
+        return transfers;
+      }
+
+      // Render settlement
+      function renderSettlement() {
+        const container = document.getElementById('settle-container');
+        
+        if (state.people.length === 0 || state.expenses.length === 0) {
+          container.innerHTML = '<div class="empty-state"><p>Add expenses to see how to settle up</p></div>';
+          return;
+        }
+
+        const transfers = calculateTransfers();
+        
+        if (transfers.length === 0) {
+          container.innerHTML = `
+            <div class="settled-message">
+              <svg class="settled-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              Everyone is all settled up
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="transfers-list" role="list">
+            ${transfers.map(t => `
+              <div class="transfer-item" data-testid="transfer" data-from="${escapeHtml(t.from)}" data-to="${escapeHtml(t.to)}" data-cents="${t.cents}" role="listitem">
+                <strong>${escapeHtml(t.from)}</strong>
+                <span class="transfer-arrow">pays</span>
+                <strong>${escapeHtml(t.to)}</strong>
+                <span class="transfer-amount">${cad.format(t.cents / 100)}</span>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      // Escape HTML
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // Show error
+      function showError(containerId, message) {
+        const container = document.getElementById(containerId);
+        container.innerHTML = `
+          <div class="form-error" data-testid="form-error" role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            ${escapeHtml(message)}
+          </div>
+        `;
+      }
+
+      // Clear error
+      function clearError(containerId) {
+        document.getElementById(containerId).innerHTML = '';
+      }
+
+      // Add person
+      function addPerson(name) {
+        const trimmed = name.trim();
+        
+        if (!trimmed) {
+          showError('person-error', 'Please enter a name.');
+          return false;
+        }
+
+        const lowerName = trimmed.toLowerCase();
+        if (state.people.some(p => p.toLowerCase() === lowerName)) {
+          showError('person-error', `"${trimmed}" is already on the trip.`);
+          return false;
+        }
+
+        if (trimmed.length > 50) {
+          showError('person-error', 'Name must be 50 characters or fewer.');
+          return false;
+        }
+
+        clearError('person-error');
+        state.people.push(trimmed);
+        saveState();
+        renderPeople();
+        renderBalances();
+        renderSettlement();
+        return true;
+      }
+
+      // Remove person
+      function removePerson(index) {
+        const name = state.people[index];
+        state.people.splice(index, 1);
+        
+        // Remove them from expense splits
+        state.expenses.forEach(exp => {
+          exp.split = exp.split.filter(s => s !== name);
+        });
+        
+        saveState();
+        renderPeople();
+        renderExpenses();
+        renderBalances();
+        renderSettlement();
+      }
+
+      // Add expense
+      function addExpense(desc, amountStr, payer, split) {
+        const description = desc.trim();
+        
+        if (!description) {
+          showError('expense-error', 'Please enter a description.');
+          return false;
+        }
+
+        if (!amountStr) {
+          showError('expense-error', 'Please enter an amount.');
+          return false;
+        }
+
+        const parsed = parseFloat(amountStr);
+        if (isNaN(parsed) || parsed <= 0) {
+          showError('expense-error', 'Amount must be greater than zero.');
+          return false;
+        }
+
+        // Check decimal places
+        const parts = amountStr.split('.');
+        if (parts.length > 1 && parts[1].length > 2) {
+          showError('expense-error', 'Amount can have at most 2 decimal places.');
+          return false;
+        }
+
+        const cents = Math.round(parsed * 100);
+        if (cents <= 0) {
+          showError('expense-error', 'Amount must be greater than zero.');
+          return false;
+        }
+
+        if (!payer) {
+          showError('expense-error', 'Please select who paid.');
+          return false;
+        }
+
+        if (split.length === 0) {
+          showError('expense-error', 'Please select at least one person to split between.');
+          return false;
+        }
+
+        const validSplit = split.filter(name => state.people.includes(name));
+        if (validSplit.length === 0) {
+          showError('expense-error', 'Please select at least one person to split between.');
+          return false;
+        }
+
+        clearError('expense-error');
+        
+        state.expenses.push({
+          id: Date.now().toString(),
+          description,
+          cents,
+          payer,
+          split: validSplit
+        });
+        
+        saveState();
+        renderExpenses();
+        renderBalances();
+        renderSettlement();
+        return true;
+      }
+
+      // Remove expense
+      function removeExpense(id) {
+        state.expenses = state.expenses.filter(exp => exp.id !== id);
+        saveState();
+        renderExpenses();
+        renderBalances();
+        renderSettlement();
+      }
+
+      // Event handlers
+      document.getElementById('add-person-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const input = document.getElementById('person-name');
+        if (addPerson(input.value)) {
+          input.value = '';
+        }
+        input.focus();
+      });
+
+      document.getElementById('add-expense-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const desc = document.getElementById('expense-desc').value;
+        const amount = document.getElementById('expense-amount').value;
+        const payer = document.getElementById('expense-payer').value;
+        
+        const splitCheckboxes = document.querySelectorAll('#expense-split input[type="checkbox"]:checked');
+        const split = Array.from(splitCheckboxes).map(cb => cb.value);
+        
+        if (addExpense(desc, amount, payer, split)) {
+          document.getElementById('expense-desc').value = '';
+          document.getElementById('expense-amount').value = '';
+          document.getElementById('expense-payer').selectedIndex = 0;
+          
+          // Reset split checkboxes to all checked
+          document.querySelectorAll('#expense-split input[type="checkbox"]').forEach(cb => {
+            cb.checked = true;
+          });
+          
+          document.getElementById('expense-desc').focus();
+        }
+      });
+
+      // Delegate click events for remove buttons
+      document.getElementById('people-list').addEventListener('click', function(e) {
+        const btn = e.target.closest('.person-remove');
+        if (btn) {
+          const index = parseInt(btn.dataset.index, 10);
+          if (!isNaN(index)) {
+            removePerson(index);
+          }
+        }
+      });
+
+      document.getElementById('expenses-container').addEventListener('click', function(e) {
+        const btn = e.target.closest('[data-testid="delete-expense"]');
+        if (btn) {
+          const id = btn.dataset.id;
+          if (id) {
+            removeExpense(id);
+          }
+        }
+      });
+
+      // Initialize
+      loadState();
+      renderPeople();
+      renderExpenses();
+      renderBalances();
+      renderSettlement();
+
+      // Handle page visibility for animations
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') {
+          document.querySelectorAll('.animate-in').forEach(el => {
+            el.style.animation = 'none';
+            void el.offsetWidth;
+            el.style.animation = '';
+          });
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -11,7 +11,7 @@ export default {
   // What the rest of the harness relies on. Another provider may lack some of these; the docs say how
   // each gap should show up in the results (as missing data, never as a zero).
   supports: { streaming: true, batch: true, images: true, jsonSchema: true, thinkingSummary: true, thinkingTokens: true },
-  client() {
+  client() { // the model argument other providers take is not needed here
     if (!process.env[this.envKey]) {
       console.error(`Set ${this.envKey} first.`);
       process.exit(1);
