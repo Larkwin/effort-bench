@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Even Keel — Trip expenses</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap">
+<style>
+:root{color-scheme:light;--navy:#1f3a4d;--signal:#c2462b;--paper:#f5f3ed;--ink:#233945;--muted:#52636b;--line:#d9ded9;--white:#fffefa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 "DM Sans",sans-serif}
+header{background:var(--navy);color:#fffefa;border-bottom:4px solid var(--signal)}
+.mast{max-width:1120px;margin:auto;padding:28px clamp(16px,4vw,44px);display:flex;align-items:center;gap:15px}
+.mark{width:46px;height:46px;flex:none}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0}
+h1{font-size:2rem}
+h2{font-size:1.55rem}
+p{margin:.45rem 0 0}
+.mast p{color:#e2ebed;font-size:.9rem}
+main{max-width:1120px;margin:auto;padding:28px clamp(16px,4vw,44px) 48px}
+.intro{margin-bottom:24px}
+.eyebrow{font-size:.75rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;margin:0 0 6px;color:#9b3925}
+.intro h2{font-size:clamp(2rem,5vw,3rem)}
+.muted,.empty{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.column{display:grid;gap:20px;min-width:0}
+.card{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,3vw,25px);overflow-wrap:anywhere}
+.summary{border-top:4px solid var(--navy)}
+form{display:grid;gap:13px;margin-top:16px}
+label,legend{font-weight:700;font-size:.9rem}
+.field{display:grid;gap:5px;min-width:0}
+input,select,button{font:inherit}
+input:not([type=checkbox]),select{width:100%;min-width:0;border:1px solid #788991;border-radius:7px;background:white;color:var(--ink);padding:9px 10px}
+button{border:1px solid transparent;border-radius:7px;background:var(--navy);color:white;font-weight:700;padding:9px 14px;cursor:pointer;justify-self:start}
+button:hover{background:#31566c}
+:focus-visible{outline:3px solid var(--signal);outline-offset:3px}
+fieldset{min-width:0;margin:0;padding:8px 10px 10px;border:1px solid var(--line);border-radius:7px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+.checks label{display:flex;align-items:center;gap:6px;min-height:28px;max-width:100%;font-weight:500}
+input[type=checkbox]{accent-color:var(--navy);width:17px;height:17px;margin:0;flex:none}
+.error{color:#9b3020;font-weight:700;margin:0}
+ul{list-style:none;padding:0;margin:12px 0 0}
+ul:empty{margin:0}
+.people{display:flex;flex-wrap:wrap;gap:7px}
+.people li{background:#e9efed;border-radius:20px;padding:4px 11px;max-width:100%}
+.rows li{border-top:1px solid var(--line);padding:11px 0}
+.rows li:last-child{padding-bottom:0}
+.row{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.money{font-weight:700;font-variant-numeric:tabular-nums}
+.detail{font-size:.9rem;color:var(--muted)}
+.remove{background:transparent;color:#9b3925;border-color:#dbc2b8;margin-top:8px;padding:5px 10px;font-size:.875rem}
+.remove:hover{background:#f6e8e1}
+.empty{margin-top:12px}
+#storage{margin-bottom:16px}
+@media(max-width:720px){.layout{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="mast">
+    <svg class="mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" stroke="#bdd0d6"/>
+      <path d="M10 26h28M15 30l4 5h10l4-5M24 12v10m-7 0 7-10" stroke="#fffefa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div><h1>Even Keel</h1><p>Trip expenses, shared fairly.</p></div>
+  </div>
+</header>
+<main data-testid="app">
+  <div class="intro">
+    <p class="eyebrow">Shared trip ledger · CAD</p>
+    <h2>Your trip at a glance</h2>
+    <p class="muted">Add your people, record what you paid, and see how to settle up.</p>
+  </div>
+  <p id="storage" role="status" hidden></p>
+  <div class="layout">
+    <div class="column">
+      <section class="card" aria-labelledby="people-title">
+        <h2 id="people-title">People</h2>
+        <p id="people-empty" class="empty">Add everyone who will share the trip costs.</p>
+        <ul id="people" class="people"></ul>
+        <form id="person-form" novalidate>
+          <div class="field"><label for="person-name">Name</label><input id="person-name" data-testid="person-name" autocomplete="off" required></div>
+          <p id="person-error" class="error" role="alert" hidden></p>
+          <button data-testid="add-person">Add person</button>
+        </form>
+      </section>
+      <section class="card" aria-labelledby="expense-title">
+        <h2 id="expense-title">Add an expense</h2>
+        <form id="expense-form" novalidate>
+          <div class="field"><label for="desc">Description</label><input id="desc" data-testid="expense-desc" placeholder="e.g. Groceries" required></div>
+          <div class="field"><label for="amount">Amount (CAD)</label><input id="amount" data-testid="expense-amount" inputmode="decimal" placeholder="0.00" required></div>
+          <div class="field"><label for="payer">Paid by</label><select id="payer" data-testid="expense-payer" required></select></div>
+          <fieldset><legend>Split between</legend><div id="split" class="checks" data-testid="expense-split"></div></fieldset>
+          <p id="expense-error" class="error" role="alert" hidden></p>
+          <button data-testid="add-expense">Add expense</button>
+        </form>
+      </section>
+    </div>
+    <div class="column">
+      <section class="card summary" aria-labelledby="balances-title">
+        <h2 id="balances-title">Balances</h2>
+        <p id="balances-empty" class="empty"></p>
+        <ul id="balances" class="rows"></ul>
+      </section>
+      <section class="card summary" aria-labelledby="settle-title">
+        <h2 id="settle-title">Settle up</h2>
+        <p id="transfers-empty" class="empty"></p>
+        <ul id="transfers" class="rows"></ul>
+      </section>
+      <section class="card" aria-labelledby="history-title">
+        <h2 id="history-title">Expenses</h2>
+        <p id="expenses-empty" class="empty">No expenses yet. When you add one, it will appear here.</p>
+        <ul id="expenses" class="rows"></ul>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const key = 'even-keel-trip-v1';
+  let trip = {people: [], expenses: []};
+  function storageNotice(text) {
+    $('storage').textContent = text;
+    $('storage').hidden = false;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (saved && Array.isArray(saved.people) && Array.isArray(saved.expenses)) trip = saved;
+  } catch {
+    storageNotice('Your saved trip could not be loaded.');
+  }
+  function save() {
+    try {
+      localStorage.setItem(key, JSON.stringify(trip));
+      $('storage').hidden = true;
+    } catch {
+      storageNotice('This browser could not save your trip. Keep this page open to keep your changes.');
+    }
+  }
+
+  const cad = new Intl.NumberFormat('en-CA', {style:'currency', currency:'CAD'});
+  function money(cents) {
+    const abs = cents < 0n ? -cents : cents;
+    return cad.formatToParts(cents < 0n ? -(abs / 100n) || -0 : abs / 100n)
+      .map(part => part.type === 'fraction' ? String(abs % 100n).padStart(2, '0') : part.value).join('');
+  }
+  function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+  function error(id, message = '', field) {
+    const node = $(id);
+    const form = node.closest('form');
+    for (const input of form.querySelectorAll('[aria-invalid]')) {
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+    }
+    node.textContent = message;
+    node.hidden = !message;
+    if (message) {
+      node.dataset.testid = 'form-error';
+      if (field) {
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', id);
+        field.focus();
+      }
+    } else delete node.dataset.testid;
+  }
+  function row(list, testid, label, cents) {
+    const item = el('li');
+    item.dataset.testid = testid;
+    const line = el('div', undefined, 'row');
+    line.append(el('span', label), el('span', money(cents), 'money'));
+    item.append(line);
+    list.append(item);
+    return item;
+  }
+  function renderPeople(keepChoices = false) {
+    const priorPayer = $('payer').value;
+    const priorChoices = new Map([...$('split').querySelectorAll('input')].map(input => [input.value, input.checked]));
+    $('people').replaceChildren();
+    $('payer').replaceChildren();
+    $('split').replaceChildren();
+    $('people-empty').hidden = trip.people.length > 0;
+    if (!trip.people.length) {
+      $('payer').add(new Option('Add a person first', ''));
+      $('split').append(el('span', 'Your people will appear here.', 'detail'));
+    }
+    for (const name of trip.people) {
+      const item = el('li', name);
+      item.dataset.testid = 'person';
+      $('people').append(item);
+      $('payer').add(new Option(name, name));
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = name;
+      box.checked = !keepChoices || (priorChoices.get(name) ?? true);
+      const label = el('label');
+      label.append(box, el('span', name));
+      $('split').append(label);
+    }
+    if (keepChoices && trip.people.includes(priorPayer)) $('payer').value = priorPayer;
+  }
+  function renderLedger() {
+    const balances = new Map(trip.people.map(name => [name, 0n]));
+    $('expenses').replaceChildren();
+    $('balances').replaceChildren();
+    $('transfers').replaceChildren();
+    $('expenses-empty').hidden = trip.expenses.length > 0;
+    for (const [index, expense] of trip.expenses.entries()) {
+      const {desc, payer, split} = expense;
+      const cents = BigInt(expense.cents);
+      balances.set(payer, balances.get(payer) + cents);
+      const count = BigInt(split.length);
+      split.forEach((name, i) => {
+        const share = cents / count + (BigInt(i) < cents % count ? 1n : 0n);
+        balances.set(name, balances.get(name) - share);
+      });
+      const item = row($('expenses'), 'expense', desc, cents);
+      item.append(el('p', `Paid by ${payer}`, 'detail'), el('p', `Split between ${split.join(', ')}`, 'detail'));
+      const remove = el('button', 'Remove', 'remove');
+      remove.type = 'button';
+      remove.dataset.testid = 'delete-expense';
+      remove.setAttribute('aria-label', `Remove expense: ${desc}`);
+      remove.addEventListener('click', () => {
+        trip.expenses.splice(index, 1);
+        save();
+        renderLedger();
+        const buttons = $('expenses').querySelectorAll('button');
+        (buttons[Math.min(index, buttons.length - 1)] || $('desc')).focus();
+      });
+      item.append(remove);
+    }
+
+    $('balances-empty').hidden = trip.people.length > 0;
+    $('balances-empty').textContent = 'Add people to see their balances here.';
+    const debtors = [], creditors = [];
+    for (const [name, cents] of balances) {
+      const item = row($('balances'), 'balance', name, cents);
+      Object.assign(item.dataset, {person:name, cents:String(cents)});
+      item.append(el('div', cents > 0n ? 'Is owed' : cents < 0n ? 'Owes' : 'Even', 'detail'));
+      if (cents < 0n) debtors.push({name, remaining:-cents});
+      if (cents > 0n) creditors.push({name, remaining:cents});
+    }
+    $('transfers-empty').hidden = debtors.length > 0;
+    $('transfers-empty').textContent = trip.expenses.length
+      ? 'Everyone is even. No transfers needed.'
+      : 'Once you log expenses, you’ll see any transfers needed here.';
+    let i = 0, j = 0;
+    while (i < debtors.length && j < creditors.length) {
+      const from = debtors[i], to = creditors[j];
+      const cents = from.remaining < to.remaining ? from.remaining : to.remaining;
+      const item = row($('transfers'), 'transfer', `${from.name} pays ${to.name}`, cents);
+      Object.assign(item.dataset, {from:from.name, to:to.name, cents:String(cents)});
+      from.remaining -= cents;
+      to.remaining -= cents;
+      if (from.remaining === 0n) i++;
+      if (to.remaining === 0n) j++;
+    }
+  }
+
+  $('person-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const input = $('person-name');
+    const name = input.value.trim();
+    if (!name) return error('person-error', 'Enter a name.', input);
+    if (trip.people.some(person => person.toLowerCase() === name.toLowerCase())) {
+      return error('person-error', 'That name is already on the trip. Enter a different name.', input);
+    }
+    trip.people.push(name);
+    save();
+    input.value = '';
+    error('person-error');
+    renderPeople(true);
+    renderLedger();
+    input.focus();
+  });
+
+  $('expense-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!trip.people.length) return error('expense-error', 'Add at least one person before recording an expense.', $('payer'));
+    const desc = $('desc').value.trim();
+    if (!desc) return error('expense-error', 'Enter a description for the expense.', $('desc'));
+    const amount = $('amount').value.trim();
+    if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amount)) {
+      return error('expense-error', 'Enter an amount in CAD with up to two decimal places, like 12.50.', $('amount'));
+    }
+    const [dollars, fraction = ''] = amount.split('.');
+    const cents = BigInt(dollars || '0') * 100n + BigInt(fraction.padEnd(2, '0'));
+    if (cents === 0n) return error('expense-error', 'Enter an amount greater than $0.00.', $('amount'));
+    const payer = $('payer').value;
+    if (!trip.people.includes(payer)) return error('expense-error', 'Choose who paid.', $('payer'));
+    const split = [...$('split').querySelectorAll('input:checked')].map(box => box.value);
+    if (!split.length) return error('expense-error', 'Choose at least one person to split this expense with.', $('split').querySelector('input'));
+    trip.expenses.unshift({desc, cents:String(cents), payer, split});
+    save();
+    error('expense-error');
+    $('expense-form').reset();
+    renderPeople();
+    renderLedger();
+    $('desc').focus();
+  });
+
+  renderPeople();
+  renderLedger();
+})();
+</script>
+</body>
+</html>

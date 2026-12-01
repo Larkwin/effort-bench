@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Even Keel – Trip Expense Splitter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Merriweather:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --color-primary: #1F3A4D;
+      --color-accent: #C2462B;
+      --color-bg: #F5F5F5;
+      --color-card: #fff;
+      --color-text: #212529;
+      --color-error: #D8000C;
+      --border-radius: 4px;
+      --spacing: 1rem;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      background: var(--color-bg);
+      color: var(--color-text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--color-primary);
+      color: #fff;
+      text-align: center;
+      padding: var(--spacing);
+    }
+    header h1 {
+      margin: 0;
+      font-family: 'Merriweather', serif;
+      font-size: 1.75rem;
+    }
+    main {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: var(--spacing);
+    }
+    section {
+      background: var(--color-card);
+      border-radius: var(--border-radius);
+      padding: var(--spacing);
+      margin-top: var(--spacing);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    section h2 {
+      margin-top: 0;
+      color: var(--color-primary);
+      font-size: 1.5rem;
+    }
+    label {
+      display: block;
+      margin-top: .5rem;
+      font-weight: 600;
+    }
+    input, select, button, textarea {
+      font-family: inherit;
+      font-size: 1rem;
+    }
+    input, select {
+      width: 100%;
+      padding: .5rem;
+      margin-top: .25rem;
+      border: 1px solid #ccc;
+      border-radius: var(--border-radius);
+    }
+    button {
+      margin-top: .75rem;
+      background: var(--color-accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--border-radius);
+      padding: .5rem 1rem;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #a33f28;
+    }
+    button:disabled {
+      background: #aaa;
+      cursor: not-allowed;
+    }
+    button:focus,
+    input:focus,
+    select:focus {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    .error {
+      color: var(--color-error);
+      margin-top: .25rem;
+      font-size: .9rem;
+    }
+    .empty-state {
+      color: #666;
+      font-style: italic;
+      margin-top: .5rem;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li {
+      margin-bottom: .5rem;
+    }
+    .balance-positive { color: green; }
+    .balance-negative { color: var(--color-error); }
+    .balance-item, .transfer-item {
+      display: flex;
+      justify-content: space-between;
+    }
+    fieldset {
+      border: 1px solid #ccc;
+      border-radius: var(--border-radius);
+      padding: .5rem;
+      margin-top: .5rem;
+    }
+    legend {
+      font-weight: 600;
+    }
+    @media (max-width: 480px) {
+      body { font-size: 0.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Even Keel</h1>
+  </header>
+
+  <main data-testid="app">
+    <!-- People Section -->
+    <section id="people-section">
+      <h2>People</h2>
+      <form id="person-form" autocomplete="off">
+        <label for="person-name-input">Name</label>
+        <input type="text" id="person-name-input" data-testid="person-name" />
+        <button type="submit" data-testid="add-person">Add Person</button>
+        <div data-testid="form-error" class="error" aria-live="polite"></div>
+      </form>
+      <ul id="people-list"></ul>
+      <p id="people-empty" class="empty-state">Add participants to begin.</p>
+    </section>
+
+    <!-- Expenses Section -->
+    <section id="expense-section">
+      <h2>Expenses</h2>
+      <form id="expense-form" autocomplete="off">
+        <label for="expense-desc">Description</label>
+        <input type="text" id="expense-desc" data-testid="expense-desc" />
+
+        <label for="expense-amount">Amount (CAD)</label>
+        <input type="number" id="expense-amount" data-testid="expense-amount" step="0.01" min="0.01" />
+
+        <label for="expense-payer-select">Paid by</label>
+        <select id="expense-payer-select" data-testid="expense-payer"></select>
+
+        <fieldset>
+          <legend>Split between</legend>
+          <div id="expense-split" data-testid="expense-split"></div>
+        </fieldset>
+
+        <button type="submit" data-testid="add-expense">Add Expense</button>
+        <div data-testid="form-error" class="error" aria-live="polite"></div>
+      </form>
+      <ul id="expense-list"></ul>
+      <p id="expense-empty" class="empty-state">No expenses yet.</p>
+    </section>
+
+    <!-- Balances Section -->
+    <section id="balance-section">
+      <h2>Balances</h2>
+      <ul id="balance-list"></ul>
+    </section>
+
+    <!-- Settle Up Section -->
+    <section id="settle-section">
+      <h2>Settle Up</h2>
+      <ul id="settle-list"></ul>
+      <p id="settle-empty" class="empty-state">All settled!</p>
+    </section>
+  </main>
+
+  <script>
+    (function() {
+      // State
+      let state = {
+        people: [],
+        expenses: []
+      };
+
+      // Elements
+      const personForm = document.getElementById('person-form');
+      const personNameInput = document.querySelector('[data-testid="person-name"]');
+      const personError = personForm.querySelectorAll('[data-testid="form-error"]')[0];
+      const peopleList = document.getElementById('people-list');
+      const peopleEmpty = document.getElementById('people-empty');
+
+      const expenseForm = document.getElementById('expense-form');
+      const expenseDescInput = document.querySelector('[data-testid="expense-desc"]');
+      const expenseAmountInput = document.querySelector('[data-testid="expense-amount"]');
+      const expensePayerSelect = document.querySelector('[data-testid="expense-payer"]');
+      const expenseSplitContainer = document.querySelector('[data-testid="expense-split"]');
+      const expenseAddButton = expenseForm.querySelector('[data-testid="add-expense"]');
+      const expenseError = expenseForm.querySelectorAll('[data-testid="form-error"]')[1];
+      const expenseList = document.getElementById('expense-list');
+      const expenseEmpty = document.getElementById('expense-empty');
+
+      const balanceList = document.getElementById('balance-list');
+      const settleList = document.getElementById('settle-list');
+      const settleEmpty = document.getElementById('settle-empty');
+
+      const STORAGE_KEY = 'evenKeelData';
+      const formatter = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+
+      // Helper Functions
+      function formatCents(cents) {
+        return formatter.format(cents / 100);
+      }
+
+      function saveData() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.error('Failed to save data', e);
+        }
+      }
+
+      function loadData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.people) && Array.isArray(parsed.expenses)) {
+              state.people = parsed.people;
+              state.expenses = parsed.expenses;
+            }
+          }
+        } catch (e) {
+          console.error('Failed to load data', e);
+        }
+      }
+
+      function calculateShares(exp) {
+        const selected = exp.splitBetween;
+        const total = exp.amountCents;
+        const count = selected.length;
+        if (count === 0) return {};
+
+        const base = Math.floor(total / count);
+        const remainder = total - base * count;
+
+        const orderMap = {};
+        state.people.forEach((name, idx) => { orderMap[name] = idx; });
+        const sorted = selected.slice().sort((a, b) => orderMap[a] - orderMap[b]);
+
+        const shares = {};
+        sorted.forEach((name, idx) => {
+          shares[name] = base + (idx < remainder ? 1 : 0);
+        });
+        return shares;
+      }
+
+      function computeBalances() {
+        const paid = {};
+        const share = {};
+
+        state.people.forEach(p => {
+          paid[p] = 0;
+          share[p] = 0;
+        });
+
+        state.expenses.forEach(exp => {
+          paid[exp.payer] = (paid[exp.payer] || 0) + exp.amountCents;
+          const shares = calculateShares(exp);
+          Object.entries(shares).forEach(([name, cents]) => {
+            share[name] = (share[name] || 0) + cents;
+          });
+        });
+
+        const balances = {};
+        state.people.forEach(p => {
+          balances[p] = (paid[p] || 0) - (share[p] || 0);
+        });
+        return balances;
+      }
+
+      function computeTransfers(balances) {
+        const creditors = [];
+        const debtors = [];
+
+        Object.entries(balances).forEach(([name, bal]) => {
+          if (bal > 0) creditors.push({ name, amount: bal });
+          else if (bal < 0) debtors.push({ name, amount: -bal });
+        });
+
+        const transfers = [];
+        let i = 0, j = 0;
+        while (i < creditors.length && j < debtors.length) {
+          const cred = creditors[i];
+          const debt = debtors[j];
+          const transfer = Math.min(cred.amount, debt.amount);
+          if (transfer > 0) {
+            transfers.push({ from: debt.name, to: cred.name, cents: transfer });
+            cred.amount -= transfer;
+            debt.amount -= transfer;
+          }
+          if (cred.amount === 0) i++;
+          if (debt.amount === 0) j++;
+        }
+        return transfers;
+      }
+
+      function renderPeopleList() {
+        peopleList.innerHTML = '';
+        if (state.people.length === 0) {
+          peopleList.style.display = 'none';
+          peopleEmpty.style.display = 'block';
+        } else {
+          peopleList.style.display = 'block';
+          peopleEmpty.style.display = 'none';
+          state.people.forEach(person => {
+            const li = document.createElement('li');
+            li.textContent = person;
+            li.setAttribute('data-testid', 'person');
+            peopleList.appendChild(li);
+          });
+        }
+      }
+
+      function renderExpenseFormControls() {
+        // Populate payer select
+        const currentPayer = expensePayerSelect.value;
+        expensePayerSelect.innerHTML = '';
+        state.people.forEach(person => {
+          const opt = document.createElement('option');
+          opt.value = person;
+          opt.textContent = person;
+          expensePayerSelect.appendChild(opt);
+        });
+        if (state.people.includes(currentPayer)) {
+          expensePayerSelect.value = currentPayer;
+        } else if (state.people.length) {
+          expensePayerSelect.selectedIndex = 0;
+        }
+
+        // Populate split checkboxes
+        expenseSplitContainer.innerHTML = '';
+        state.people.forEach(person => {
+          const id = 'split-' + person.replace(/\s+/g, '_') + '_' + Math.random().toString(36).substr(2, 5);
+          const label = document.createElement('label');
+          label.style.display = 'block';
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.value = person;
+          checkbox.id = id;
+          checkbox.checked = true;
+          label.appendChild(checkbox);
+          const span = document.createElement('span');
+          span.textContent = person;
+          label.appendChild(span);
+          expenseSplitContainer.appendChild(label);
+        });
+        updateExpenseFormState();
+      }
+
+      function renderExpenseList() {
+        expenseList.innerHTML = '';
+        if (state.expenses.length === 0) {
+          expenseList.style.display = 'none';
+          expenseEmpty.style.display = 'block';
+        } else {
+          expenseList.style.display = 'block';
+          expenseEmpty.style.display = 'none';
+          state.expenses.forEach(exp => {
+            const li = document.createElement('li');
+            li.setAttribute('data-testid', 'expense');
+            li.dataset.id = exp.id;
+
+            const p = document.createElement('p');
+            p.textContent = `${exp.description} — ${formatCents(exp.amountCents)} — Paid by ${exp.payer} — Split: ${exp.splitBetween.join(', ')}`;
+            li.appendChild(p);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.textContent = 'Delete';
+            delBtn.setAttribute('data-testid', 'delete-expense');
+            li.appendChild(delBtn);
+
+            expenseList.appendChild(li);
+          });
+        }
+      }
+
+      function renderBalancesAndSettle() {
+        const balances = computeBalances();
+
+        // Balances
+        balanceList.innerHTML = '';
+        state.people.forEach(person => {
+          const bal = balances[person] || 0;
+          const li = document.createElement('li');
+          li.setAttribute('data-testid', 'balance');
+          li.dataset.person = person;
+          li.dataset.cents = bal.toString();
+          li.className = 'balance-item';
+          if (bal > 0) li.classList.add('balance-positive');
+          else if (bal < 0) li.classList.add('balance-negative');
+          li.textContent = `${person}: ${formatCents(bal)}`;
+          balanceList.appendChild(li);
+        });
+
+        // Settle Up
+        const transfers = computeTransfers(balances);
+        settleList.innerHTML = '';
+        if (transfers.length === 0) {
+          settleList.style.display = 'none';
+          settleEmpty.style.display = 'block';
+        } else {
+          settleList.style.display = 'block';
+          settleEmpty.style.display = 'none';
+          transfers.forEach(t => {
+            const li = document.createElement('li');
+            li.setAttribute('data-testid', 'transfer');
+            li.dataset.from = t.from;
+            li.dataset.to = t.to;
+            li.dataset.cents = t.cents.toString();
+            li.className = 'transfer-item';
+            li.textContent = `${t.from} pays ${t.to}: ${formatCents(t.cents)}`;
+            settleList.appendChild(li);
+          });
+        }
+      }
+
+      function updateExpenseFormState() {
+        const disabled = state.people.length === 0;
+        expenseDescInput.disabled = disabled;
+        expenseAmountInput.disabled = disabled;
+        expensePayerSelect.disabled = disabled;
+        expenseAddButton.disabled = disabled;
+        const checkboxes = expenseSplitContainer.querySelectorAll('input[type=checkbox]');
+        checkboxes.forEach(cb => cb.disabled = disabled);
+      }
+
+      function renderAll() {
+        renderPeopleList();
+        renderExpenseFormControls();
+        renderExpenseList();
+        renderBalancesAndSettle();
+      }
+
+      // Event Handlers
+      function handleAddPerson(e) {
+        e.preventDefault();
+        personError.textContent = '';
+        const nameRaw = personNameInput.value.trim();
+        if (!nameRaw) {
+          personError.textContent = 'Name cannot be empty.';
+          personNameInput.focus();
+          return;
+        }
+        const duplicate = state.people.some(p => p.toLowerCase() === nameRaw.toLowerCase());
+        if (duplicate) {
+          personError.textContent = 'Name already exists.';
+          personNameInput.focus();
+          return;
+        }
+        state.people.push(nameRaw);
+        saveData();
+        personNameInput.value = '';
+        personNameInput.focus();
+        renderAll();
+      }
+
+      function handleAddExpense(e) {
+        e.preventDefault();
+        expenseError.textContent = '';
+        const description = expenseDescInput.value.trim();
+        const amountStr = expenseAmountInput.value.trim();
+        const payer = expensePayerSelect.value;
+        const splitSelected = Array.from(expenseSplitContainer.querySelectorAll('input[type=checkbox]'))
+          .filter(cb => cb.checked)
+          .map(cb => cb.value);
+
+        if (!description) {
+          expenseError.textContent = 'Description is required.';
+          expenseDescInput.focus();
+          return;
+        }
+        if (!amountStr) {
+          expenseError.textContent = 'Amount is required.';
+          expenseAmountInput.focus();
+          return;
+        }
+        if (!/^\d+(\.\d{1,2})?$/.test(amountStr)) {
+          expenseError.textContent = 'Amount must have up to 2 decimal places.';
+          expenseAmountInput.focus();
+          return;
+        }
+        const amountNum = Number(amountStr);
+        if (isNaN(amountNum) || amountNum <= 0) {
+          expenseError.textContent = 'Enter a positive amount.';
+          expenseAmountInput.focus();
+          return;
+        }
+        if (!payer) {
+          expenseError.textContent = 'Select who paid.';
+          expensePayerSelect.focus();
+          return;
+        }
+        if (splitSelected.length === 0) {
+          expenseError.textContent = 'Select at least one person to split.';
+          return;
+        }
+
+        const expense = {
+          id: Date.now().toString() + Math.random().toString(36).substr(2,5),
+          description,
+          amountCents: Math.round(amountNum * 100),
+          payer,
+          splitBetween: splitSelected,
+          timestamp: Date.now()
+        };
+        state.expenses.unshift(expense);
+        saveData();
+        renderAll();
+      }
+
+      function handleDeleteExpense(e) {
+        if (!e.target.matches('[data-testid="delete-expense"]')) return;
+        const li = e.target.closest('[data-testid="expense"]');
+        if (!li) return;
+        const id = li.dataset.id;
+        const idx = state.expenses.findIndex(exp => exp.id === id);
+        if (idx !== -1) {
+          state.expenses.splice(idx, 1);
+          saveData();
+          renderAll();
+        }
+      }
+
+      // Attach Listeners
+      personForm.addEventListener('submit', handleAddPerson);
+      expenseForm.addEventListener('submit', handleAddExpense);
+      expenseList.addEventListener('click', handleDeleteExpense);
+
+      // Initialize
+      loadData();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
