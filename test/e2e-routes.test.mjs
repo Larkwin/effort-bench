@@ -15,6 +15,7 @@ const OUT_FORBIDDEN = path.join(ROOT, "results/mock-forbidden");
 const OUT_EDGE = path.join(ROOT, "results/mock-edge");
 const OUT_MIXED = path.join(ROOT, "results/mock-mixed");
 const OUT_BUDGET = path.join(ROOT, "results/mock-budget");
+const OUT_SCOPED = path.join(ROOT, "results/mock-scoped");
 const runDir = (id) => path.join(OUT, "runs", id);
 const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 let mock;
@@ -29,7 +30,7 @@ function cli(args, env = {}) {
   });
 }
 
-const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET]) fs.rmSync(d, { recursive: true, force: true }); };
+const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET, OUT_SCOPED]) fs.rmSync(d, { recursive: true, force: true }); };
 before(async () => { clean(); mock = await startMockOpenAI({ port: 8788 }); });
 after(async () => { await mock.close(); clean(); });
 
@@ -152,6 +153,12 @@ test("a route's spending cap stops new runs on that route", async () => {
   const plan = await cli(["plan", "--config", "test/bench.mock-budget.yaml"], { BENCH_ROUTES: "test/routes.mock-budget.yaml" });
   assert.match(plan.out, /capped/);
   assert.match(plan.out, /Spend by route/);
+});
+
+test("pairwise calibration ignores the experiment's pairwise scope", async () => {
+  const { code, out } = await cli(["calibrate", "--pairwise", "--judge", "mock-gpt", "--config", "test/bench.mock-scoped.yaml"]);
+  assert.equal(code, 0, out);
+  assert.match(out, /PASS/);
 });
 
 test("plan reports a missing route key", async () => {

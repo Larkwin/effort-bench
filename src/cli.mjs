@@ -126,7 +126,9 @@ function plan(cfg, opts) {
 // Builds them under results/<experiment>/calibration/, never the committed results/calibration/, and reuses
 // the committed fixtures' screenshots when they exist so no browser is needed.
 async function calibratePairwise(cfg, opts) {
-  const cal = { ...cfg, _dir: path.join(cfg._dir, "calibration") };
+  // Every fixture pair is judged, whatever pairwise scope the experiment uses: the fixtures are three
+  // "models" at one setting, which a scoped schedule would never pair.
+  const cal = { ...cfg, _dir: path.join(cfg._dir, "calibration"), pairwise: { ...cfg.pairwise, scope: undefined } };
   cal._runsDir = path.join(cal._dir, "runs");
   const fixtures = buildCalibration(cal);
   const committed = path.join(ROOT, "results", "calibration", "runs");
