@@ -26,6 +26,11 @@ export function routeProblem(model) {
   return null;
 }
 
+// A 401/403 from a route means its key is wrong, expired or used in the wrong region: every later request
+// would fail the same way, so runs stop instead of recording an error for each one.
+export const keyRefused = (model, err) => (err?.status === 401 || err?.status === 403) && providerName(model) !== "anthropic";
+export const refusedMessage = (model, err) => `Key for ${model.id} was refused (${err.status}); check ${model.route?.keyEnv}. Stopping.`;
+
 // The provider's own effort setting for one of the bench's levels (low … max), or null when the model
 // doesn't offer that level, in which case the cell is left out of the plan rather than faked.
 // A config entry can map levels explicitly: efforts: { low: <native>, medium: <native>, xhigh: null }.

@@ -11,7 +11,7 @@ import { buildReport, serve } from "./report.mjs";
 import { buildDemoRuns, demoJudge, buildCalibration } from "./demo.mjs";
 import { readJson, ROOT } from "./util.mjs";
 import { doctor } from "./doctor.mjs";
-import { isImplemented, providerName, nativeEffort } from "./providers/index.mjs";
+import { routeProblem, nativeEffort } from "./providers/index.mjs";
 import { table, usd, log } from "./util.mjs";
 
 const HELP = `effort-bench: one prompt, many Claude models and effort levels, compared.
@@ -100,8 +100,8 @@ function plan(cfg, opts) {
   console.log(`\nGeneration still to do: ${todoN} runs ≈ ${usd(total)} synchronous (${usd(totalBatch)} with --batch).`);
   console.log(`Judging ${toJudge} outputs ≈ ${usd(judgeEach * toJudge)} (${usd((judgeEach * toJudge) / 2)} with --batch).`);
   console.log(`Budget cap for synchronous generation: ${usd(cfg.generation.budget_usd)}. * = measured average from earlier runs.`);
-  const notYet = cfg.models.filter((m) => !isImplemented(m));
-  if (notYet.length) console.log(`Not runnable yet (provider not implemented, see docs/providers.md): ${notYet.map((m) => `${m.label || m.id} (${providerName(m)})`).join(", ")}.`);
+  const problems = cfg.models.map((m) => routeProblem(m)).filter(Boolean);
+  if (problems.length) console.log(`Not runnable yet: ${problems.join(" ")}`);
   const skipped = cfg.models.flatMap((m) => cfg.efforts.filter((e) => nativeEffort(m, e) === null).map((e) => `${m.label || m.id} · ${e}`));
   if (skipped.length) console.log(`Left out because the model doesn't offer that effort level: ${skipped.join(", ")}.`);
   const open = loadBatches(cfg).filter((b) => !b.collected);
@@ -122,7 +122,7 @@ async function main() {
 
   switch (opts.cmd) {
     case "plan": return plan(cfg, opts);
-    case "doctor": return doctor();
+    case "doctor": return doctor(cfg);
     case "run":
       await runGenerate(cfg, opts);
       if (opts.batch && opts.wait) await collect(cfg, { wait: true });

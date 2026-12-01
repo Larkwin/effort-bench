@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { existingRuns } from "./config.mjs";
 import { blindSource } from "./extract.mjs";
-import { client } from "./generate.mjs";
-import { resolveModel } from "./models.mjs";
-import { isImplemented } from "./providers/index.mjs";
+import { client, clientFor } from "./generate.mjs";
+import { resolveModel, knownModels } from "./models.mjs";
+import { providerName, routeProblem, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
 import { readJson, writeJson, exists, pool, costUsd, log, usd, sleep } from "./util.mjs";
 
@@ -68,7 +68,7 @@ export function saveJudgement(cfg, run, message, mode) {
   prev.judge_effort = cfg.judge.effort;
   prev.passes.push({
     at: new Date().toISOString(), mode, stop_reason: message.stop_reason, usage: message.usage,
-    cost_usd: costUsd(message.usage, cfg.judge.price, { batch: mode === "batch" }),
+    cost_usd: costUsd(message.usage, cfg.judge.price || knownModels(cfg).find((m) => m.id === cfg.judge.model)?.price, { batch: mode === "batch" }),
     review, parse_error: review ? null : "reply was not valid JSON",
   });
   prev.mean = meanReview(prev.passes.map((p) => p.review).filter(Boolean));
@@ -94,7 +94,9 @@ function passesDone(run) {
 
 export async function runJudge(cfg, opts = {}) {
   const jm = resolveModel(cfg, cfg.judge.model);
-  if (!isImplemented(jm)) return log(`The judge ${jm.id} uses provider "${jm.provider}", which isn't implemented yet (see docs/providers.md).`);
+  const problem = routeProblem(jm);
+  if (problem) return log(`Can't judge with ${jm.id}: ${problem}`);
+  if (opts.batch && providerName(jm) !== "anthropic") return log(`--batch only works for judges on the Anthropic API; run ${jm.id} without --batch.`);
   const want = opts.passes ?? cfg.judge.passes;
   const inBatch = pendingIds(cfg, "judge");
   const jobs = [];
@@ -108,7 +110,7 @@ export async function runJudge(cfg, opts = {}) {
     }
   }
   if (!jobs.length) { log("Nothing to judge (run `check` first, or everything is already judged)."); return; }
-  const api = client();
+  const api = opts.batch ? client() : clientFor(jm);
 
   if (opts.batch) {
     await submitBatch(api, cfg, "judge", jobs.map((j) => ({ custom_id: j.cid, params: judgeParams(cfg, j.run) })));
@@ -116,7 +118,7 @@ export async function runJudge(cfg, opts = {}) {
   }
 
   log(`Judging ${jobs.length} outputs with ${cfg.judge.model} at ${cfg.judge.effort} effort…`);
-  let spent = 0, done = 0;
+  let spent = 0, done = 0, stopped = false;
   await pool(jobs, cfg.judge.concurrency, async ({ run }) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
@@ -128,13 +130,14 @@ export async function runJudge(cfg, opts = {}) {
         log(`✓ ${run.id.padEnd(30)} overall ${last.review?.overall ?? "?"}/10  directed ${last.review?.directed_design?.score ?? "?"}/5  ${usd(last.cost_usd)}  [${done}/${jobs.length}] spent ${usd(spent)}`);
         return;
       } catch (err) {
+        if (keyRefused(jm, err)) { done++; if (!stopped) log(refusedMessage(jm, err)); stopped = true; return; }
         if (attempt < 3 && (!err.status || err.status === 429 || err.status >= 500)) { await sleep(15000 * attempt); continue; }
         done++;
         log(`✗ ${run.id} judge failed: ${err.status ?? ""} ${String(err.message).slice(0, 200)}`);
         return;
       }
     }
-  });
+  }, () => stopped);
 }
 
 export function judgeBatchHandler(cfg) {

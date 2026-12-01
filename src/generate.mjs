@@ -1,19 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { plannedRuns, runState, existingRuns } from "./config.mjs";
-import { providerFor, providerName, isImplemented, nativeEffort } from "./providers/index.mjs";
+import { providerFor, providerName, routeProblem, nativeEffort, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { extractHtml, codeStats } from "./extract.mjs";
 import { writeJson, readJson, costUsd, pool, shuffle, log, usd, sha, sleep } from "./util.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
 
-// Every call site still speaks the Anthropic Messages API, so this is the Anthropic client. When a second
-// provider exists, generation and judging will ask providerFor(model) for theirs (docs/providers.md).
+// The Anthropic client, for batches, `collect` and `doctor`. Synchronous calls use clientFor(model), which
+// returns a client with the same surface for whichever kind of endpoint serves the model.
 export const client = () => providerFor({ provider: "anthropic" }).client();
+export const clientFor = (model) => providerFor(model).client(model);
+const maxTokensFor = (cfg, model) => model.route?.maxTokens ?? cfg.generation.max_tokens;
 
 export function genParams(cfg, run) {
   const p = {
     model: run.model.id,
-    max_tokens: cfg.generation.max_tokens,
+    max_tokens: maxTokensFor(cfg, run.model),
     messages: [{ role: "user", content: cfg.promptText }],
     output_config: { effort: nativeEffort(run.model, run.effort) },
     thinking: { type: "adaptive", display: cfg.generation.thinking_display },
@@ -29,6 +31,8 @@ export function saveGeneration(cfg, run, message, extra) {
   const thinking = message.content.filter((b) => b.type === "thinking").map((b) => b.thinking).filter(Boolean).join("\n\n---\n\n");
   const ex = extractHtml(text);
   writeJson(path.join(run.dir, "response.json"), message);
+  // The host's own reply, for local debugging only (gitignored: it can name the host).
+  if (message.raw) writeJson(path.join(run.dir, "response.raw.json"), message.raw);
   if (ex.html) fs.writeFileSync(path.join(run.dir, "output.html"), ex.html);
   if (thinking) fs.writeFileSync(path.join(run.dir, "thinking.md"), thinking);
   const usage = message.usage || {};
@@ -42,7 +46,7 @@ export function saveGeneration(cfg, run, message, extra) {
     n: run.n,
     mode: extra.mode,
     prompt_sha: sha(cfg.promptText + (cfg.systemText || "")),
-    max_tokens: cfg.generation.max_tokens,
+    max_tokens: maxTokensFor(cfg, run.model),
     thinking_display: cfg.generation.thinking_display,
     stop_reason: message.stop_reason,
     usage,
@@ -114,14 +118,19 @@ export async function runGenerate(cfg, opts) {
     return true;
   });
   if (!todo.length) { log(`Nothing to generate (${all.length} planned runs are done or pending in a batch).`); return; }
-  const notYet = [...new Set(todo.filter((r) => !isImplemented(r.model)).map((r) => `${r.model.id} (${providerName(r.model)})`))];
-  if (notYet.length) {
-    log(`These models use a provider that isn't implemented yet: ${notYet.join(", ")}. Leave them out with --models, or see docs/providers.md.`);
+  const problems = [...new Set(todo.map((r) => routeProblem(r.model)).filter(Boolean))];
+  if (problems.length) {
+    log(`Can't run every selected model: ${problems.join(" ")} Leave them out with --models.`);
     return;
   }
 
-  const api = client();
   if (opts.batch) {
+    const notBatchable = [...new Set(todo.filter((r) => providerName(r.model) !== "anthropic").map((r) => r.model.id))];
+    if (notBatchable.length) {
+      log(`--batch only works for models on the Anthropic API. Not batchable: ${notBatchable.join(", ")}. Run them without --batch, or split the run with --models.`);
+      return;
+    }
+    const api = client();
     // A batch can't be stopped part-way the way a synchronous run can, so check the estimate up front.
     const meas = measuredAverages(cfg), promptTok = cfg.promptText.length / 3.6;
     const est = todo.reduce((s, r) => {
@@ -146,10 +155,12 @@ export async function runGenerate(cfg, opts) {
   let done = 0, stopped = false;
   log(`Generating ${order.length} runs, concurrency ${cfg.generation.concurrency}, already spent ${usd(spent)} of ${usd(budget)} budget.`);
 
+  const clients = new Map();
+  const apiFor = (m) => { if (!clients.has(m.id)) clients.set(m.id, clientFor(m)); return clients.get(m.id); };
   await pool(order, opts.concurrency ?? cfg.generation.concurrency, async (run) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const meta = await streamOne(api, cfg, run);
+        const meta = await streamOne(apiFor(run.model), cfg, run);
         spent += meta.cost_usd || 0;
         done++;
         const think = meta.thinking_tokens != null ? ` (thinking ${meta.thinking_tokens.toLocaleString()})` : "";
@@ -158,6 +169,13 @@ export async function runGenerate(cfg, opts) {
         log(`✓ ${run.id.padEnd(30)} ${(meta.latency_ms / 1000).toFixed(1)}s  out ${meta.output_tokens.toLocaleString()}${think}  ${usd(meta.cost_usd)}${ex}${flag}  [${done}/${order.length}] spent ${usd(spent)}`);
         return;
       } catch (err) {
+        if (keyRefused(run.model, err)) {
+          saveError(run, err, "sync", attempt);
+          done++;
+          if (!stopped) log(refusedMessage(run.model, err));
+          stopped = true;
+          return;
+        }
         const retryable = !err.status || err.status === 429 || err.status >= 500 || /overloaded/i.test(err.message);
         if (attempt < 3 && retryable) {
           log(`… ${run.id} attempt ${attempt} failed (${err.status ?? ""} ${err.message.slice(0, 120)}), retrying`);

@@ -1,0 +1,99 @@
+// The CLI end to end against the local openai-compatible mock: generation, scoring and pairwise through a
+// route, and the failure paths (refused key, batch requested). Uses results/mock-routes and
+// results/mock-forbidden, which it deletes before and after.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { startMockOpenAI } from "./mock-openai.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = path.join(ROOT, "results/mock-routes");
+const OUT_FORBIDDEN = path.join(ROOT, "results/mock-forbidden");
+const runDir = (id) => path.join(OUT, "runs", id);
+const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+let mock;
+
+function cli(args, env = {}) {
+  return new Promise((ok) => {
+    const p = spawn(process.execPath, ["src/cli.mjs", ...args], { cwd: ROOT, env: { ...process.env, BENCH_ROUTES: "test/routes.mock.yaml", MOCK_ROUTE_KEY: "test", ...env } });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (out += d));
+    p.on("close", (code) => ok({ code, out }));
+  });
+}
+
+const clean = () => { for (const d of [OUT, OUT_FORBIDDEN]) fs.rmSync(d, { recursive: true, force: true }); };
+before(async () => { clean(); mock = await startMockOpenAI({ port: 8788 }); });
+after(async () => { await mock.close(); clean(); });
+
+test("generation through a route", async () => {
+  const { code, out } = await cli(["run", "--config", "test/bench.mock-routes.yaml"]);
+  assert.equal(code, 0, out);
+  const meta = read(path.join(runDir("mock-gpt__low__r01"), "meta.json"));
+  assert.equal(meta.provider, "openai-compatible");
+  assert.equal(meta.model_returned, "mock-gpt");
+  assert.equal(meta.max_tokens, 20000);
+  assert.equal(meta.extraction.complete, true);
+  assert.equal(meta.thinking_tokens, 9000);
+  assert.ok(meta.cost_usd > 0);
+  assert.ok(!("choices" in read(path.join(runDir("mock-gpt__low__r01"), "response.json"))));
+  assert.ok(fs.existsSync(path.join(runDir("mock-gpt__low__r01"), "response.raw.json")));
+  const sent = mock.seen.find((s) => s.model === "mock.gpt");
+  assert.equal(sent.reasoning_effort, "low");
+  assert.equal(sent.stream, true);
+  assert.equal(sent.max_completion_tokens, 20000);
+});
+
+test("cut-off app", () => {
+  const meta = read(path.join(runDir("mock-truncated__low__r01"), "meta.json"));
+  assert.equal(meta.stop_reason, "end_turn");
+  assert.equal(meta.extraction.complete, false);
+});
+
+test("batch refused", async () => {
+  const before = mock.seen.length;
+  const { out } = await cli(["run", "--config", "test/bench.mock-routes.yaml", "--batch", "--force"]);
+  assert.match(out, /batch/i);
+  assert.match(out, /mock-gpt/);
+  assert.equal(mock.seen.length, before);
+});
+
+test("judge and pairwise through a route", async () => {
+  // Stand-in checks with real screenshots, so this test doesn't need a browser.
+  const shots = { "fixture-reference__fixed__r01": "mock-gpt__low__r01", "fixture-generic__fixed__r01": "mock-generic__low__r01" };
+  for (const [fixture, id] of Object.entries(shots)) {
+    for (const f of ["empty-desktop.jpg", "filled-desktop.jpg", "filled-mobile.jpg"]) fs.copyFileSync(path.join(ROOT, "results/calibration/runs", fixture, f), path.join(runDir(id), f));
+    fs.writeFileSync(path.join(runDir(id), "checks.json"), JSON.stringify({ screenshots: { "empty-desktop": "empty-desktop.jpg", "filled-desktop": "filled-desktop.jpg", "filled-mobile": "filled-mobile.jpg" } }));
+  }
+  const j = await cli(["judge", "--config", "test/bench.mock-routes.yaml"]);
+  assert.equal(j.code, 0, j.out);
+  assert.equal(read(path.join(runDir("mock-gpt__low__r01"), "judge.json")).passes[0].review.overall, 7);
+  const p = await cli(["pairwise", "--config", "test/bench.mock-routes.yaml", "--pairs", "1"]);
+  assert.equal(p.code, 0, p.out);
+  const store = read(path.join(OUT, "pairwise", "mock-gpt-medium.json"));
+  assert.equal(store.judgments.length, 2);
+  assert.ok(store.judgments.every((x) => x.winner));
+  assert.ok(mock.seen.some((s) => s.model === "mock.gpt" && s.images === 4 && s.response_format));
+});
+
+test("key failure stops the run", async () => {
+  const { out } = await cli(["run", "--config", "test/bench.mock-forbidden.yaml"]);
+  const dirs = fs.readdirSync(path.join(OUT_FORBIDDEN, "runs"));
+  assert.equal(dirs.length, 1, out);
+  const meta = read(path.join(OUT_FORBIDDEN, "runs", dirs[0], "meta.json"));
+  assert.equal(meta.error.status, 403);
+  assert.match(meta.error.message, /\[host\]/);
+  assert.doesNotMatch(meta.error.message, /Acme/);
+  assert.match(out, /MOCK_ROUTE_KEY/);
+  assert.match(out, /Stopping/);
+  assert.equal(mock.seen.filter((s) => s.model === "mock.forbidden").length, 1);
+});
+
+test("plan reports a missing route key", async () => {
+  const { out } = await cli(["plan", "--config", "test/bench.mock-routes.yaml"], { MOCK_ROUTE_KEY: "" });
+  assert.match(out, /MOCK_ROUTE_KEY/);
+});

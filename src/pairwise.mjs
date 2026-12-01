@@ -7,7 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { existingRuns, shortModel } from "./config.mjs";
-import { client } from "./generate.mjs";
+import { client, clientFor } from "./generate.mjs";
+import { providerName, routeProblem, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { resolveModel } from "./models.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
 import { ROOT, readJson, writeJson, exists, pool, costUsd, log, usd, sha, sleep, table, errorDetail } from "./util.mjs";
@@ -30,8 +31,7 @@ export const judgeKey = (model, effort) => `${shortModel(model)}-${effort}`;
 export function settings(cfg, { judge, effort } = {}) {
   const base = { model: cfg.judge.model, effort: "medium", per_cell_pair: 2, budget_usd: 40, concurrency: 4, prompt: "judge/pairwise.md", ...(cfg.pairwise || {}) };
   const m = resolveModel(cfg, judge || base.model);
-  const s = { ...base, model: m.id, label: m.label, provider: m.provider, effort: effort || base.effort };
-  if (s.provider !== "anthropic") throw new Error(`Judge ${m.id} uses provider "${s.provider}", which isn't implemented yet (see docs/providers.md).`);
+  const s = { ...base, model: m.id, label: m.label, provider: providerName(m), effort: effort || base.effort, modelObj: m };
   s.price = (m.id === base.model && cfg.pairwise?.price) || m.price;
   s.key = judgeKey(s.model, s.effort);
   return s;
@@ -211,7 +211,10 @@ export async function runPairwise(cfg, opts = {}) {
   if (opts.dryRun) return;
 
   if (jobs.length) {
-    const api = client();
+    const problem = routeProblem(s.modelObj);
+    if (problem) return log(`Can't judge with ${s.model}: ${problem}`);
+    if (opts.batch && s.provider !== "anthropic") return log(`--batch only works for judges on the Anthropic API; run ${s.model} without --batch.`);
+    const api = opts.batch ? client() : clientFor(s.modelObj);
     if (opts.batch) {
       await submitBatch(api, cfg, "pairwise", jobs.map((j) => ({ custom_id: customId(j.lo, j.hi, j.order), params: pairParams(cfg, s, runs, j.lo, j.hi, j.order) })), { meta: { judge: { model: s.model, effort: s.effort, key: s.key } } });
       return;
@@ -226,6 +229,7 @@ export async function runPairwise(cfg, opts = {}) {
           log(`✓ ${job.lo} vs ${job.hi} (${job.order}) → ${j.winner === "tie" ? "tie" : cell(j.winner)} ${j.strength ?? ""} [${j.factor ?? "?"}]  ${usd(j.cost_usd)}  [${n}/${jobs.length}] spent ${usd(spent)}`);
           return;
         } catch (err) {
+          if (keyRefused(s.modelObj, err)) { n++; if (!stopped) log(refusedMessage(s.modelObj, err)); stopped = true; return; }
           if (attempt < 3 && (!err.status || err.status === 429 || err.status >= 500)) { await sleep(15000 * attempt); continue; }
           n++; log(`✗ ${job.lo} vs ${job.hi} (${job.order}): ${errorDetail(err).slice(0, 300)}`); return;
         }
