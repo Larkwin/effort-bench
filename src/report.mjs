@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { existingRuns } from "./config.mjs";
+import { deliveryOf } from "./extract.mjs";
 import { pairwiseJudges } from "./pairwise.mjs";
 import { ROOT, readJson, exists, log, sha, costUsd } from "./util.mjs";
 
@@ -25,6 +26,7 @@ export function buildReport(cfg, opts = {}) {
       : null;
     return {
       delivered,
+      delivery: deliveryOf(meta),
       id: r.id,
       dir: path.relative(cfg._dir, r.dir).split(path.sep).join("/"),
       model: meta.model,

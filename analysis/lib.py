@@ -31,6 +31,16 @@ def models_in(runs):
     return seen
 
 
+def delivery(meta):
+    """What a finished run delivered: "complete", "partial" (cut off), "none" (no HTML), or None (errored)."""
+    if not meta or meta.get("error") or not meta.get("model"):
+        return None
+    ex = meta.get("extraction") or {}
+    if not ex or ex.get("method") == "none":
+        return "none"
+    return "complete" if ex.get("complete") else "partial"
+
+
 def read(path, default=None):
     try:
         return json.loads(Path(path).read_text())

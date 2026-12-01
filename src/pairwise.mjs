@@ -10,6 +10,7 @@ import { existingRuns, shortModel } from "./config.mjs";
 import { client, clientFor } from "./generate.mjs";
 import { providerName, routeProblem, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { resolveModel } from "./models.mjs";
+import { deliveryOf } from "./extract.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
 import { ROOT, readJson, writeJson, exists, pool, costUsd, log, usd, sha, sleep, table, errorDetail } from "./util.mjs";
 
@@ -100,26 +101,38 @@ export function pairParams(cfg, s, runs, lo, hi, order) {
   return { model: s.model, max_tokens: 16000, messages: [{ role: "user", content }], output_config: { effort: s.effort, format: { type: "json_schema", schema: SCHEMA } } };
 }
 
+// Store one judgment for a judge, replacing any earlier one for the same pair and order.
+function storeJudgment(cfg, s, j) {
+  const store = loadStore(cfg, s);
+  store.judge_model = s.model; store.judge_effort = s.effort; store.judge_label = s.label;
+  store.prompt_sha = sha(fs.readFileSync(path.resolve(ROOT, s.prompt), "utf8"));
+  store.judgments = store.judgments.filter((x) => keyOf(x.lo, x.hi, x.order) !== keyOf(j.lo, j.hi, j.order));
+  store.judgments.push(j);
+  writeJson(storeFile(cfg, s), store);
+  return j;
+}
+
+function saveForfeit(cfg, s, lo, hi, order, winner) {
+  return storeJudgment(cfg, s, {
+    lo, hi, order, at: new Date().toISOString(), mode: "forfeit", winner, strength: null, factor: "no-delivery",
+    evidence: winner === "tie" ? "Neither side delivered an app." : "The other side delivered no app.",
+    stop_reason: null, usage: null, cost_usd: 0, error: null,
+  });
+}
+
 function saveJudgment(cfg, s, lo, hi, order, message, mode) {
   const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   let v = null;
   try { v = JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); try { v = m ? JSON.parse(m[0]) : null; } catch {} }
   const [first, second] = order === "ab" ? [lo, hi] : [hi, lo];
-  const store = loadStore(cfg, s);
-  store.judge_model = s.model; store.judge_effort = s.effort; store.judge_label = s.label;
-  store.prompt_sha = sha(fs.readFileSync(path.resolve(ROOT, s.prompt), "utf8"));
-  store.judgments = store.judgments.filter((j) => keyOf(j.lo, j.hi, j.order) !== keyOf(lo, hi, order));
-  const j = {
+  return storeJudgment(cfg, s, {
     lo, hi, order, at: new Date().toISOString(), mode,
     winner: v ? (v.winner === "1" ? first : v.winner === "2" ? second : "tie") : null,
     strength: v?.strength ?? null, factor: v?.deciding_factor ?? null, evidence: v?.evidence ?? null,
     stop_reason: message.stop_reason, usage: message.usage,
     cost_usd: costUsd(message.usage, s.price, { batch: mode === "batch" }),
     error: v ? null : "reply was not valid JSON",
-  };
-  store.judgments.push(j);
-  writeJson(storeFile(cfg, s), store);
-  return j;
+  });
 }
 
 // Seeded shuffle so the schedule is the same every time it's built.
@@ -177,9 +190,29 @@ function agreementWith(votes, vs) {
   return { n, agree, disagree, judgeTie, misses };
 }
 
+// A pair where one side delivered no app at all is decided without a judge: the side that delivered wins
+// (both orders), and two non-deliveries tie. Returns null when both sides have an app to judge.
+export function forfeitVerdict(lo, hi, delivery) {
+  const ok = (id) => ["complete", "partial"].includes(delivery.get(id));
+  if (ok(lo) && ok(hi)) return null;
+  if (!ok(lo) && !ok(hi)) return { winner: "tie" };
+  return { winner: ok(lo) ? lo : hi };
+}
+
+// Finished runs that produced no HTML, as run ids, optionally limited with --models / --efforts.
+function nonDeliveries(cfg, { models, efforts } = {}) {
+  return existingRuns(cfg).filter((r) => {
+    const [m, e] = r.id.split("__");
+    if (models && !models.some((x) => x === m || shortModel(x) === m)) return false;
+    if (efforts && !efforts.includes(e)) return false;
+    return deliveryOf(r.meta) === "none";
+  }).map((r) => r.id);
+}
+
 export async function runPairwise(cfg, opts = {}) {
   const s = settings(cfg, opts);
   const runs = usable(cfg, opts);
+  const delivery = new Map(existingRuns(cfg).map((r) => [r.id, deliveryOf(r.meta)]));
   let votes = null, pairs;
   if (opts.votes) {
     const file = path.resolve(process.cwd(), opts.votes);
@@ -187,23 +220,28 @@ export async function runPairwise(cfg, opts = {}) {
     pairs = votes.map((v) => [v.a, v.b]);
     log(`Validating against ${votes.length} of your blind votes (${file}).`);
   } else {
-    pairs = schedule(cfg, runs, opts.pairs ?? s.per_cell_pair);
-    log(`Round-robin across ${new Set([...runs.keys()].map(cell)).size} settings: ${pairs.length} pairs.`);
+    // Runs that delivered nothing take part too, so a model that often fails to deliver isn't flattered.
+    const pool = new Map([...runs, ...nonDeliveries(cfg, opts).map((id) => [id, null])]);
+    pairs = schedule(cfg, pool, opts.pairs ?? s.per_cell_pair);
+    log(`Round-robin across ${new Set([...pool.keys()].map(cell)).size} settings: ${pairs.length} pairs.`);
   }
 
   const done = new Set(loadStore(cfg, s).judgments.filter((j) => j.winner).map((j) => keyOf(j.lo, j.hi, j.order)));
   const inBatch = pendingIds(cfg, "pairwise", (b) => batchJudge(cfg, b).key === s.key);
   const seen = new Set();
-  let jobs = [];
+  let jobs = [], forfeits = 0;
   for (const [x, y] of pairs) {
     const [lo, hi] = norm(x, y);
+    const forfeit = forfeitVerdict(lo, hi, delivery);
     for (const order of ["ab", "ba"]) {
       const k = keyOf(lo, hi, order);
       if (seen.has(k) || (done.has(k) && !opts.force) || inBatch.has(customId(lo, hi, order))) continue;
       seen.add(k);
+      if (forfeit) { if (!opts.dryRun) saveForfeit(cfg, s, lo, hi, order, forfeit.winner); forfeits++; continue; }
       jobs.push({ lo, hi, order });
     }
   }
+  if (forfeits) log(`${forfeits} judgments decided without a judge: one side delivered no app.`);
   // --limit n: judge only the first n (e.g. a two-judgment smoke test before a big batch with a new judge).
   if (opts.limit) jobs = jobs.slice(0, opts.limit);
   const perCall = ((4 * 1550 + 3200) * s.price.input + 1800 * s.price.output) / 1e6;
@@ -267,7 +305,15 @@ export function summarize(cfg, votes = null, opts = {}) {
   }
   console.log("\n" + table(rateRows(winRates(vs, byModel)), ["model", "won", "pairs"]));
   console.log("\n" + table(rateRows(winRates(vs, byEffort)), ["effort", "won", "pairs"]));
-  console.log("\nWin rates count only pairs across different models (or efforts); ties count half.");
+  console.log("\nWin rates count only pairs across different models (or efforts); ties count half. A run that delivered no app loses its pairs without a judge.");
+  const del = {};
+  for (const r of existingRuns(cfg)) {
+    const d = deliveryOf(r.meta);
+    if (!d) continue;
+    const t = (del[byModel(r.id)] ||= { complete: 0, partial: 0, none: 0 });
+    t[d]++;
+  }
+  console.log("\n" + table(Object.entries(del).map(([m, t]) => [m, t.complete, t.partial, t.none]), ["delivered", "complete", "cut off", "nothing"]));
 }
 
 const byModel = (id) => id.split("__")[0];

@@ -54,6 +54,13 @@ test("cut-off app", () => {
   assert.equal(meta.extraction.complete, false);
 });
 
+test("a reply spent entirely on reasoning is saved as a non-delivery", () => {
+  const meta = read(path.join(runDir("mock-reasoning-only__low__r01"), "meta.json"));
+  assert.equal(meta.stop_reason, "max_tokens");
+  assert.equal(meta.extraction.method, "none");
+  assert.ok(!fs.existsSync(path.join(runDir("mock-reasoning-only__low__r01"), "output.html")));
+});
+
 test("batch refused", async () => {
   const before = mock.seen.length;
   const { out } = await cli(["run", "--config", "test/bench.mock-routes.yaml", "--batch", "--force"]);
@@ -75,9 +82,22 @@ test("judge and pairwise through a route", async () => {
   const p = await cli(["pairwise", "--config", "test/bench.mock-routes.yaml", "--pairs", "1"]);
   assert.equal(p.code, 0, p.out);
   const store = read(path.join(OUT, "pairwise", "mock-gpt-medium.json"));
-  assert.equal(store.judgments.length, 2);
-  assert.ok(store.judgments.every((x) => x.winner));
-  assert.ok(mock.seen.some((s) => s.model === "mock.gpt" && s.images === 4 && s.response_format));
+  const judged = store.judgments.filter((x) => x.mode !== "forfeit");
+  assert.equal(judged.length, 2);
+  assert.ok(judged.every((x) => x.winner));
+  assert.equal(mock.seen.filter((s) => s.model === "mock.gpt" && s.images === 4 && s.response_format).length, 2);
+});
+
+test("no-HTML runs forfeit pairwise without a judge call", () => {
+  const store = read(path.join(OUT, "pairwise", "mock-gpt-medium.json"));
+  const forfeits = store.judgments.filter((x) => x.mode === "forfeit");
+  // mock-reasoning-only against each delivered run (mock-gpt, mock-generic), both orders
+  assert.equal(forfeits.length, 4);
+  for (const f of forfeits) {
+    assert.notEqual(f.winner, "mock-reasoning-only__low__r01");
+    assert.equal(f.factor, "no-delivery");
+    assert.equal(f.cost_usd, 0);
+  }
 });
 
 test("key failure stops the run", async () => {
