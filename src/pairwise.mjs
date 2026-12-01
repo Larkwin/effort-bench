@@ -138,18 +138,45 @@ function saveJudgment(cfg, s, lo, hi, order, message, mode) {
 // Seeded shuffle so the schedule is the same every time it's built.
 function rng(seed) { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
 
+function cellsOf(runs) {
+  const byCell = new Map();
+  for (const id of [...runs.keys()].sort()) { const c = cell(id); if (!byCell.has(c)) byCell.set(c, []); byCell.get(c).push(id); }
+  return byCell;
+}
+
+// `k` run pairs between two cells, drawn with the seeded generator.
+function pick(A, B, k, rand) {
+  const all = A.flatMap((a) => B.map((b) => [a, b]));
+  for (let n = all.length - 1; n > 0; n--) { const m = Math.floor(rand() * (n + 1)); [all[n], all[m]] = [all[m], all[n]]; }
+  return all.slice(0, k);
+}
+
 // Round-robin: every pair of different settings (cells), `k` run pairs each.
 function schedule(cfg, runs, k) {
-  const byCell = new Map();
-  for (const id of runs.keys()) { const c = cell(id); if (!byCell.has(c)) byCell.set(c, []); byCell.get(c).push(id); }
+  const byCell = cellsOf(runs);
   const cells = [...byCell.keys()].sort();
   const rand = rng(cfg.experiment);
   const pairs = [];
-  for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
-    const A = byCell.get(cells[i]), B = byCell.get(cells[j]);
-    const all = A.flatMap((a) => B.map((b) => [a, b]));
-    for (let n = all.length - 1; n > 0; n--) { const m = Math.floor(rand() * (n + 1)); [all[n], all[m]] = [all[m], all[n]]; }
-    pairs.push(...all.slice(0, k));
+  for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) pairs.push(...pick(byCell.get(cells[i]), byCell.get(cells[j]), k, rand));
+  return pairs;
+}
+
+// A cheaper schedule for many models (pairwise.scope in the config): each model's effort levels against
+// each other, plus every pair of models at one shared effort level. A model whose only level is "default"
+// (no effort setting) takes part in the cross-model pairs at that level. Same seed, so every judge gets the
+// same pairs.
+export function scopedSchedule(cfg, runs, k, scope) {
+  const byCell = cellsOf(runs);
+  const rand = rng(cfg.experiment);
+  const byModel = new Map();
+  for (const c of [...byCell.keys()].sort()) { const m = c.split("__")[0]; if (!byModel.has(m)) byModel.set(m, []); byModel.get(m).push(c); }
+  const pairs = [];
+  if (scope.within_model) for (const cells of byModel.values()) {
+    for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) pairs.push(...pick(byCell.get(cells[i]), byCell.get(cells[j]), k, rand));
+  }
+  if (scope.cross_model_effort) {
+    const cross = [...byModel.entries()].map(([m, cells]) => cells.find((c) => c === `${m}__${scope.cross_model_effort}`) || (cells.length === 1 && cells[0] === `${m}__default` ? cells[0] : null)).filter(Boolean);
+    for (let i = 0; i < cross.length; i++) for (let j = i + 1; j < cross.length; j++) pairs.push(...pick(byCell.get(cross[i]), byCell.get(cross[j]), k, rand));
   }
   return pairs;
 }
@@ -222,8 +249,11 @@ export async function runPairwise(cfg, opts = {}) {
   } else {
     // Runs that delivered nothing take part too, so a model that often fails to deliver isn't flattered.
     const pool = new Map([...runs, ...nonDeliveries(cfg, opts).map((id) => [id, null])]);
-    pairs = schedule(cfg, pool, opts.pairs ?? s.per_cell_pair);
-    log(`Round-robin across ${new Set([...pool.keys()].map(cell)).size} settings: ${pairs.length} pairs.`);
+    const scope = cfg.pairwise?.scope;
+    pairs = scope ? scopedSchedule(cfg, pool, opts.pairs ?? s.per_cell_pair, scope) : schedule(cfg, pool, opts.pairs ?? s.per_cell_pair);
+    log(scope
+      ? `Scoped schedule (${scope.within_model ? "each model's efforts against each other" : ""}${scope.within_model && scope.cross_model_effort ? ", plus " : ""}${scope.cross_model_effort ? `every pair of models at ${scope.cross_model_effort}` : ""}): ${pairs.length} pairs.`
+      : `Round-robin across ${new Set([...pool.keys()].map(cell)).size} settings: ${pairs.length} pairs.`);
   }
 
   const done = new Set(loadStore(cfg, s).judgments.filter((j) => j.winner).map((j) => keyOf(j.lo, j.hi, j.order)));

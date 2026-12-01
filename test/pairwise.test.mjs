@@ -18,3 +18,21 @@ test("forfeitVerdict", () => {
   assert.deepEqual(forfeitVerdict("b", "c", d), { winner: "tie" });
   assert.equal(forfeitVerdict("a", "p", d), null); // a partial app is judged on what it delivered
 });
+
+import { scopedSchedule } from "../src/pairwise.mjs";
+
+test("scoped schedule: within-model efforts plus cross-model at one effort", () => {
+  const ids = ["a__low__r01", "a__low__r02", "a__high__r01", "a__high__r02", "b__low__r01", "b__high__r01", "q__default__r01"];
+  const runs = new Map(ids.map((id) => [id, null]));
+  const scope = { within_model: true, cross_model_effort: "high" };
+  const cellPairs = (pairs) => pairs.map(([x, y]) => [x, y].map((id) => id.replace(/__r\d+$/, "")).sort().join("|")).sort();
+  const pairs = scopedSchedule({ experiment: "t" }, runs, 1, scope);
+  assert.deepEqual(cellPairs(pairs), [
+    "a__high|a__low",
+    "a__high|b__high",
+    "a__high|q__default",
+    "b__high|b__low",
+    "b__high|q__default",
+  ]);
+  assert.deepEqual(scopedSchedule({ experiment: "t" }, runs, 1, scope), pairs);
+});
