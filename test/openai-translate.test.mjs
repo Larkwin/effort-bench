@@ -100,3 +100,12 @@ test("reasoning-only reply", () => {
   assert.equal(msg.stop_reason, "max_tokens");
   assert.ok(!msg.content.some((b) => b.type === "text" && /<html/i.test(b.text)));
 });
+
+test("reasoning reported outside completion_tokens is added back to output", () => {
+  // Some hosts count reasoning separately: total = prompt + completion + reasoning.
+  assert.deepEqual(mapUsage({ prompt_tokens: 47, completion_tokens: 7, completion_tokens_details: { reasoning_tokens: 191 }, total_tokens: 245 }),
+    { input_tokens: 47, output_tokens: 198, output_tokens_details: { thinking_tokens: 191 } });
+  // Others include it: total = prompt + completion.
+  assert.deepEqual(mapUsage({ prompt_tokens: 10, completion_tokens: 50, completion_tokens_details: { reasoning_tokens: 30 }, total_tokens: 60 }),
+    { input_tokens: 10, output_tokens: 50, output_tokens_details: { thinking_tokens: 30 } });
+});

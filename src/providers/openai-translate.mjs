@@ -35,13 +35,19 @@ export function toChatRequest(params, model, { stream = false } = {}) {
 const FINISH = { stop: "end_turn", length: "max_tokens", content_filter: "refusal" };
 export const mapFinish = (reason) => (reason == null ? null : FINISH[reason] ?? reason);
 
-// A host that doesn't report a count gets null, never 0.
+// A host that doesn't report a count gets null, never 0. Hosts differ on whether completion_tokens includes
+// reasoning: when the reported total shows it was counted separately (total = prompt + completion +
+// reasoning), it's added back, so output_tokens always means everything the model generated (and was billed for).
 export function mapUsage(u) {
   if (!u) return null;
+  const input = u.prompt_tokens ?? u.input_tokens ?? null;
+  const completion = u.completion_tokens ?? u.output_tokens ?? null;
+  const reasoning = u.completion_tokens_details?.reasoning_tokens ?? u.output_tokens_details?.reasoning_tokens ?? null;
+  const separate = reasoning > 0 && input != null && completion != null && u.total_tokens === input + completion + reasoning;
   return {
-    input_tokens: u.prompt_tokens ?? u.input_tokens ?? null,
-    output_tokens: u.completion_tokens ?? u.output_tokens ?? null,
-    output_tokens_details: { thinking_tokens: u.completion_tokens_details?.reasoning_tokens ?? u.output_tokens_details?.reasoning_tokens ?? null },
+    input_tokens: input,
+    output_tokens: separate ? completion + reasoning : completion,
+    output_tokens_details: { thinking_tokens: reasoning },
   };
 }
 
