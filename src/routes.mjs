@@ -31,6 +31,7 @@ export function routeFor(modelId, table) {
     extra: r.extra || {},
     price: m?.price || null,
     maxTokens: m?.max_tokens ?? null,
+    scrub: table.scrub || [],
   };
 }
 
