@@ -31,12 +31,14 @@ export function routeFor(modelId, table) {
     kind: r.kind || "anthropic",
     name,
     baseUrl: r.base_url || null,
-    keyEnv: r.key_env || ANTHROPIC.key_env,
+    keyEnv: r.key_env || (r.key_command ? null : ANTHROPIC.key_env),
     id: m?.id || modelId,
     extra: r.extra || {},
     price: m?.price || null,
     maxTokens: m?.max_tokens ?? null,
     scrub: table.scrub || [],
+    keyCommand: r.key_command || null,
+    budgetUsd: r.budget_usd ?? null,
   };
 }
 

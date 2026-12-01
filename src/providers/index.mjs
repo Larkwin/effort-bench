@@ -22,7 +22,7 @@ export function routeProblem(model) {
   if (model?.route?.problem) return model.route.problem;
   if (!isImplemented(model)) return `Provider "${providerName(model)}" (for ${model?.id}) isn't implemented. See docs/providers.md.`;
   const env = model?.route?.keyEnv;
-  if (providerName(model) !== "anthropic" && env && !process.env[env]) return `Set ${env} (in .env or the shell) to use ${model.id}.`;
+  if (providerName(model) !== "anthropic" && !model.route?.keyCommand && env && !process.env[env]) return `Set ${env} (in .env or the shell) to use ${model.id}.`;
   return null;
 }
 

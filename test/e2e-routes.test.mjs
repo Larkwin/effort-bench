@@ -14,6 +14,7 @@ const OUT = path.join(ROOT, "results/mock-routes");
 const OUT_FORBIDDEN = path.join(ROOT, "results/mock-forbidden");
 const OUT_EDGE = path.join(ROOT, "results/mock-edge");
 const OUT_MIXED = path.join(ROOT, "results/mock-mixed");
+const OUT_BUDGET = path.join(ROOT, "results/mock-budget");
 const runDir = (id) => path.join(OUT, "runs", id);
 const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 let mock;
@@ -28,7 +29,7 @@ function cli(args, env = {}) {
   });
 }
 
-const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED]) fs.rmSync(d, { recursive: true, force: true }); };
+const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET]) fs.rmSync(d, { recursive: true, force: true }); };
 before(async () => { clean(); mock = await startMockOpenAI({ port: 8788 }); });
 after(async () => { await mock.close(); clean(); });
 
@@ -141,6 +142,16 @@ test("a missing Anthropic key stops a mixed run before any request", async () =>
   const { out } = await cli(["run", "--config", "test/bench.mock-mixed.yaml"], { ANTHROPIC_API_KEY: "" });
   assert.match(out, /ANTHROPIC_API_KEY/);
   assert.equal(mock.seen.length, before);
+});
+
+test("a route's spending cap stops new runs on that route", async () => {
+  const { out } = await cli(["run", "--config", "test/bench.mock-budget.yaml"], { BENCH_ROUTES: "test/routes.mock-budget.yaml" });
+  assert.equal(fs.readdirSync(path.join(OUT_BUDGET, "runs")).length, 1, out);
+  assert.match(out, /capped/);
+  assert.match(out, /cap/i);
+  const plan = await cli(["plan", "--config", "test/bench.mock-budget.yaml"], { BENCH_ROUTES: "test/routes.mock-budget.yaml" });
+  assert.match(plan.out, /capped/);
+  assert.match(plan.out, /Spend by route/);
 });
 
 test("plan reports a missing route key", async () => {

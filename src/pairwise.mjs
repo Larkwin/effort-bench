@@ -11,6 +11,7 @@ import { client, clientFor } from "./generate.mjs";
 import { providerName, routeProblem, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { resolveModel } from "./models.mjs";
 import { deliveryOf } from "./extract.mjs";
+import { routeCaps } from "./spend.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
 import { ROOT, readJson, writeJson, exists, pool, costUsd, log, usd, sha, sleep, table, errorDetail } from "./util.mjs";
 
@@ -289,12 +290,15 @@ export async function runPairwise(cfg, opts = {}) {
       return;
     }
     let spent = 0, n = 0, stopped = false;
+    const caps = routeCaps(cfg);
     await pool(jobs, s.concurrency, async (job) => {
+      if (caps.over(s.modelObj)) { stopped = true; return; }
       for (let attempt = 1; attempt <= 3; attempt++) {
         try {
           const message = await api.messages.stream(pairParams(cfg, s, runs, job.lo, job.hi, job.order)).finalMessage();
           const j = saveJudgment(cfg, s, job.lo, job.hi, job.order, message, "sync");
           spent += j.cost_usd || 0; n++;
+          caps.add(s.modelObj, j.cost_usd);
           log(`✓ ${job.lo} vs ${job.hi} (${job.order}) → ${j.winner === "tie" ? "tie" : cell(j.winner)} ${j.strength ?? ""} [${j.factor ?? "?"}]  ${usd(j.cost_usd)}  [${n}/${jobs.length}] spent ${usd(spent)}`);
           return;
         } catch (err) {

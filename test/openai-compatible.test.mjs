@@ -92,6 +92,13 @@ test("replies don't carry the host's response id", async () => {
   assert.equal((await api(model("mock.gpt")).messages.stream(params).finalMessage()).id, null);
 });
 
+test("a key_command route sends the command's output as the key", async () => {
+  const m = model("mock.gpt", { keyEnv: undefined, keyCommand: "echo cmd-token" });
+  assert.equal(routeProblem(m), null);
+  await api(m).messages.create(params);
+  assert.equal(mock.seen.at(-1).token, "cmd-token");
+});
+
 test("routeProblem", () => {
   delete process.env.UNSET_ROUTE_KEY;
   assert.match(routeProblem(model("mock.gpt", { keyEnv: "UNSET_ROUTE_KEY" })), /UNSET_ROUTE_KEY/);

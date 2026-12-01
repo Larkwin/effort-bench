@@ -6,6 +6,7 @@ import { client, clientFor } from "./generate.mjs";
 import { resolveModel, knownModels } from "./models.mjs";
 import { providerName, routeProblem, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
+import { routeCaps } from "./spend.mjs";
 import { readJson, writeJson, exists, pool, costUsd, log, usd, sleep } from "./util.mjs";
 
 export const DIMS = ["brand_fidelity", "visual_craft", "copy_voice", "ux_completeness", "code_quality", "directed_design"];
@@ -119,7 +120,9 @@ export async function runJudge(cfg, opts = {}) {
 
   log(`Judging ${jobs.length} outputs with ${cfg.judge.model} at ${cfg.judge.effort} effort…`);
   let spent = 0, done = 0, stopped = false;
+  const caps = routeCaps(cfg);
   await pool(jobs, cfg.judge.concurrency, async ({ run }) => {
+    if (caps.over(jm)) { stopped = true; return; }
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const stream = api.messages.stream(judgeParams(cfg, run));
@@ -127,6 +130,7 @@ export async function runJudge(cfg, opts = {}) {
         const j = saveJudgement(cfg, run, message, "sync");
         const last = j.passes.at(-1);
         spent += last.cost_usd || 0; done++;
+        caps.add(jm, last.cost_usd);
         log(`✓ ${run.id.padEnd(30)} overall ${last.review?.overall ?? "?"}/10  directed ${last.review?.directed_design?.score ?? "?"}/5  ${usd(last.cost_usd)}  [${done}/${jobs.length}] spent ${usd(spent)}`);
         return;
       } catch (err) {

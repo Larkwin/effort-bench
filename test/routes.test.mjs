@@ -49,3 +49,11 @@ test("BENCH_ROUTES naming a missing file is an error", () => {
   try { assert.throws(() => loadRoutes(), /BENCH_ROUTES/); }
   finally { if (before === undefined) delete process.env.BENCH_ROUTES; else process.env.BENCH_ROUTES = before; }
 });
+
+test("a route can get its key from a command, and carry a spending cap", () => {
+  const t = { ...table, models: { ...table.models, "gpt-b": { route: "host-b", id: "vendor.gpt-b" } } };
+  const r = routeFor("gpt-b", t);
+  assert.equal(r.keyCommand, "echo from-command");
+  assert.equal(r.budgetUsd, 2.5);
+  assert.equal(routeFor("gpt-x", t).budgetUsd, null);
+});

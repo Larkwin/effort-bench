@@ -5,6 +5,7 @@ import { providerFor, providerName, routeProblem, nativeEffort, keyRefused, refu
 import { extractHtml, codeStats } from "./extract.mjs";
 import { writeJson, readJson, costUsd, pool, shuffle, log, usd, sha, sleep } from "./util.mjs";
 import { submitBatch, pendingIds } from "./batch.mjs";
+import { routeCaps } from "./spend.mjs";
 
 // The Anthropic client, for batches, `collect` and `doctor`. Synchronous calls use clientFor(model), which
 // returns a client with the same surface for whichever kind of endpoint serves the model.
@@ -159,7 +160,9 @@ export async function runGenerate(cfg, opts) {
   const apiFor = (m) => { if (!clients.has(m.id)) clients.set(m.id, clientFor(m)); return clients.get(m.id); };
   // Every client is made before the first request, so a missing key stops the run before anything is in flight.
   for (const r of order) apiFor(r.model);
+  const caps = routeCaps(cfg);
   await pool(order, opts.concurrency ?? cfg.generation.concurrency, async (run) => {
+    if (caps.over(run.model)) return;
     for (let attempt = 1; attempt <= 3; attempt++) {
       let meta;
       try {
@@ -185,6 +188,7 @@ export async function runGenerate(cfg, opts) {
       }
       // Saved. Nothing below may throw back into the retry loop: a retry would pay for the run again.
       spent += meta.cost_usd || 0;
+      caps.add(run.model, meta.cost_usd);
       done++;
       const n = (x) => (x == null ? "not reported" : x.toLocaleString());
       const think = meta.thinking_tokens != null ? ` (thinking ${n(meta.thinking_tokens)})` : "";

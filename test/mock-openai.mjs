@@ -59,7 +59,7 @@ export function startMockOpenAI({ port = 0 } = {}) {
       const json = (code, obj) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
       if (req.method !== "POST" || !req.url.endsWith("/chat/completions")) return json(404, { error: { message: "not found" } });
       const body = JSON.parse(raw);
-      seen.push({ model: body.model, stream: !!body.stream, reasoning_effort: body.reasoning_effort, max_completion_tokens: body.max_completion_tokens, response_format: !!body.response_format, images: images(body).length, auth: req.headers.authorization ? "bearer" : null });
+      seen.push({ model: body.model, stream: !!body.stream, reasoning_effort: body.reasoning_effort, max_completion_tokens: body.max_completion_tokens, response_format: !!body.response_format, images: images(body).length, auth: req.headers.authorization ? "bearer" : null, token: (req.headers.authorization || "").replace(/^Bearer /, "") });
       if (body.model === "mock.rate-limit-once" && !limited.has(body.model)) { limited.add(body.model); return json(429, { error: { message: "Too many requests" } }); }
       if (body.model === "mock.forbidden") return json(403, { error: { message: "mock.forbidden is not available for this account on Acme Cloud" } });
       if (body.model === "mock.leaky") return json(400, { error: { message: `Model mock.leaky not found in us-east-9 for account 123456789012 at ${req.headers.host}` } });

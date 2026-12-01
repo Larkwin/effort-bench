@@ -11,6 +11,7 @@ import { buildReport, serve } from "./report.mjs";
 import { buildDemoRuns, demoJudge, buildCalibration } from "./demo.mjs";
 import { readJson, ROOT } from "./util.mjs";
 import { doctor } from "./doctor.mjs";
+import { spendByRoute, routeNameOf } from "./spend.mjs";
 import { routeProblem, nativeEffort } from "./providers/index.mjs";
 import { table, usd, log } from "./util.mjs";
 
@@ -80,6 +81,7 @@ function plan(cfg, opts) {
   const promptTokens = Math.round((cfg.promptText.length + (cfg.systemText?.length || 0)) / 3.6);
   const rows = [];
   let total = 0, totalBatch = 0, todoN = 0;
+  const todoByRoute = new Map();
   for (const m of cfg.models) for (const e of effortLevels(m, cfg.efforts)) {
     const rs = runs.filter((r) => r.model.id === m.id && r.effort === e);
     if (!rs.length) continue;
@@ -90,6 +92,7 @@ function plan(cfg, opts) {
     const inp = meas ? meas.inp / meas.n : promptTokens;
     const each = (inp * m.price.input + out * m.price.output) / 1e6;
     total += each * todo; totalBatch += (each * todo) / 2; todoN += todo;
+    todoByRoute.set(routeNameOf(cfg, m.id), (todoByRoute.get(routeNameOf(cfg, m.id)) || 0) + each * todo);
     rows.push([`${m.label} · ${e}`, rs.length, done, todo, `${Math.round(out / 1000)}k${meas ? "*" : ""}`, usd(each), usd(each * todo)]);
   }
   console.log(table(rows, ["cell", "planned", "done", "to do", "out tok", "per run", "to do cost"]));
@@ -101,6 +104,16 @@ function plan(cfg, opts) {
   console.log(`\nGeneration still to do: ${todoN} runs ≈ ${usd(total)} synchronous (${usd(totalBatch)} with --batch).`);
   console.log(`Judging ${toJudge} outputs ≈ ${usd(judgeEach * toJudge)} (${usd((judgeEach * toJudge) / 2)} with --batch).`);
   console.log(`Budget cap for synchronous generation: ${usd(cfg.generation.budget_usd)}. * = measured average from earlier runs.`);
+  // Routes can be paid differently (credits, a card), so spend is shown per route. Route names come from the
+  // local route table and only ever appear here, on the console.
+  const spent = spendByRoute(cfg);
+  const names = [...new Set([...spent.keys(), ...todoByRoute.keys()])].sort();
+  const capOf = (name) => [...cfg.models, ...(cfg.judges || [])].find((m) => m.route?.name === name)?.route?.budgetUsd;
+  if (names.length) {
+    console.log("\nSpend by route (generation + scoring + pairwise so far; generation still to do is an estimate):");
+    console.log(table(names.map((n) => { const s = spent.get(n) || { generation: 0, scoring: 0, pairwise: 0, unknown: 0, total: 0 }; const cap = capOf(n); return [n, usd(s.generation), usd(s.scoring), usd(s.pairwise), usd(s.total), s.unknown || "", usd(todoByRoute.get(n) || 0), cap == null ? "" : usd(cap)]; }),
+      ["route", "generation", "scoring", "pairwise", "spent", "cost unknown", "gen. to do", "cap"]));
+  }
   const problems = cfg.models.map((m) => routeProblem(m)).filter(Boolean);
   if (problems.length) console.log(`Not runnable yet: ${problems.join(" ")}`);
   const skipped = cfg.models.filter((m) => m.efforts !== "none").flatMap((m) => cfg.efforts.filter((e) => nativeEffort(m, e) === null).map((e) => `${m.label || m.id} · ${e}`));

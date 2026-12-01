@@ -210,7 +210,7 @@ Claude models use the Anthropic API. Any other model that is served behind an Op
 1. Copy `routes.example.yaml` to `routes.local.yaml` (gitignored). Add a route for each endpoint (its base URL and the environment variable holding its key) and map each model's canonical name to a route and the ID that endpoint expects.
 2. Put the keys in `.env` (gitignored); the CLI loads it at startup.
 3. List the model in the bench config by its canonical name, with a price and, if needed, an `efforts` map (`null` for a level it doesn't offer, or `efforts: none` for a model with no effort setting, which then runs once per repeat at `default`).
-4. `node src/cli.mjs doctor` sends one tiny request per route; `plan` lists any model it can't run yet and why.
+4. `node src/cli.mjs doctor` sends one tiny request per route; `plan` lists any model it can't run yet and why, and shows spend per route. A route can carry its own spending cap (`budget_usd`) and get short-lived keys from a command (`key_command`).
 
 Effort levels share names across vendors but not meaning: compare them by the thinking tokens they actually spend. Some endpoints don't report thinking tokens; those show as "not reported", never as zero. `--batch` works for Anthropic models only. Details and the adapter contract are in [docs/providers.md](docs/providers.md).
 

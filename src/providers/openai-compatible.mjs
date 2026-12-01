@@ -3,6 +3,7 @@
 // Anthropic SDK (messages.stream(...) with .finalMessage(), and messages.create(...)), translating requests
 // and replies in openai-translate.mjs, so generation, judging and the report don't change.
 import { toChatRequest, fromChatResponse, createStreamState, applyChunk, finishStream } from "./openai-translate.mjs";
+import { execSync } from "node:child_process";
 import { scrubber } from "../routes.mjs";
 
 // Long timeout: a high-effort generation can stream for most of an hour.
@@ -15,6 +16,21 @@ export class RouteError extends Error {
     this.status = status;
     this.headers = headers;
   }
+}
+
+// A route can get its key from a command (key_command in the local route table), for endpoints whose
+// tokens expire within the hour. The output is cached and fetched again after KEY_TTL_MS.
+const KEY_TTL_MS = 45 * 60 * 1000;
+const commandKeys = new Map();
+function commandKey(cmd) {
+  const hit = commandKeys.get(cmd);
+  if (hit && Date.now() - hit.at < KEY_TTL_MS) return hit.key;
+  let key;
+  try { key = execSync(cmd, { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] }).trim(); }
+  catch (err) { throw new RouteError(`key_command failed (${err.status ?? err.code ?? "error"}); run it yourself to see why.`, { status: 401 }); }
+  if (!key) throw new RouteError("key_command printed nothing.", { status: 401 });
+  commandKeys.set(cmd, { key, at: Date.now() });
+  return key;
 }
 
 // Server-sent events: yields each `data:` payload, however the bytes were split across reads.
@@ -43,10 +59,12 @@ function makeClient(model) {
 
   async function post(body) {
     let res;
+    // Outside the try: a failing key_command is its own error (401), not a connection error.
+    const key = route.keyCommand ? commandKey(route.keyCommand) : process.env[route.keyEnv] ?? "";
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${process.env[route.keyEnv] ?? ""}` },
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
