@@ -176,6 +176,11 @@ test("a route with a batch module: submit, collect, half-price cost, cleanup", a
   assert.equal(batches.length, 1);
   assert.equal(batches[0].route, "batchy");
   assert.deepEqual(batches[0].custom_ids.sort(), ["mock-batchy__high__r01", "mock-batchy__low__r01"]);
+  // First collect: not ended yet, but the job's own state (changed by the module) must be kept.
+  const first = await cli(["collect", "--config", "test/bench.mock-batch.yaml"], env);
+  assert.equal(first.code, 0, first.out);
+  assert.equal(read(path.join(OUT_BATCH, "batches.json"))[0].job.polls, 1);
+  assert.equal(read(path.join(OUT_BATCH, "batches.json"))[0].collected, false);
   const col = await cli(["collect", "--config", "test/bench.mock-batch.yaml"], env);
   assert.equal(col.code, 0, col.out);
   const meta = read(path.join(OUT_BATCH, "runs", "mock-batchy__low__r01", "meta.json"));

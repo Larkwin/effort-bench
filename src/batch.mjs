@@ -84,6 +84,7 @@ export async function submitBatch(client, cfg, kind, requests, { maxBytes = 20e6
 // service. The module takes the harness's internal requests and returns internal messages:
 //   submit({ requests: [{ custom_id, params }], model, route, options }) → { id, created_at }
 //   status({ job, model, route, options }) → { ended, state, counts, created_at, ended_at }
+//     (the module may change `job` here; the harness saves it after every poll)
 //   results({ job, model, route, options }) → async iterable of { custom_id, result: { type: "succeeded", message } | { type: "errored", error } }
 //   cleanup({ job, model, route, options })   (optional: remove anything the job left behind)
 // `options` is the route's batch block, so a module can take its own settings from there.
@@ -105,6 +106,8 @@ async function collectRouteBatch(cfg, b, handlers, list) {
   const mod = await loadBatchModule(model.route);
   const ctx = { job: b.job, model, route: model.route, options: model.route.batch, log };
   const st = await mod.status(ctx);
+  // A module may keep state in its job between polls (e.g. follow-up rounds); save it either way.
+  saveBatches(cfg, list);
   if (!st.ended) { log(`${b.kind} batch ${b.id}: ${st.state} (${JSON.stringify(st.counts || {})})`); return false; }
   const timing = { batch_id: b.id, batch_created_at: st.created_at ?? b.created_at, batch_ended_at: st.ended_at ?? null };
   let n = 0;

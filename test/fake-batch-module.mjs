@@ -15,6 +15,9 @@ export async function submit({ requests, options }) {
 }
 
 export async function status({ job }) {
+  // The first poll starts a "second round" (as a module following continuations would) and isn't done yet.
+  job.polls = (job.polls || 0) + 1;
+  if (job.polls === 1) return { ended: false, state: "RUNNING (round 2)", counts: {} };
   return { ended: true, state: "SUCCEEDED", counts: { succeeded: 2, errored: 0 }, ended_at: new Date().toISOString(), created_at: job.created_at };
 }
 
