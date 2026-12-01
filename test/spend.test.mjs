@@ -29,3 +29,13 @@ test("spend is grouped by the route that served each call", () => {
   assert.deepEqual(s.get("anthropic"), { generation: 2, scoring: 0.25, pairwise: 0, unknown: 0, total: 2.25 });
   assert.deepEqual(s.get("host-g"), { generation: 0, scoring: 0, pairwise: 0, unknown: 1, total: 0 });
 });
+
+test("a judge named only in judge.model is attributed to its route", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "spend-j-"));
+  write(path.join(d, "runs/a__low__r01/meta.json"), { model: "claude-a", cost_usd: 1 });
+  write(path.join(d, "runs/a__low__r01/judge.json"), { judge_model: "j-only", passes: [{ cost_usd: 0.5 }] });
+  const cfg = { _dir: d, _runsDir: path.join(d, "runs"), models: [{ id: "claude-a", route: { name: "anthropic" } }], judge: { model: "j-only" },
+    _routes: { routes: { "host-j": { kind: "openai-compatible", base_url: "http://127.0.0.1:1/v1", key_env: "K" } }, models: { "j-only": { route: "host-j", id: "vendor.j" } }, scrub: [] } };
+  assert.equal(spendByRoute(cfg).get("host-j")?.scoring, 0.5);
+  fs.rmSync(d, { recursive: true, force: true });
+});

@@ -104,6 +104,17 @@ test("a route's extra headers are sent with every request", async () => {
   assert.equal(mock.seen.at(-1).xh["x-test-tier"], "flex");
 });
 
+test("a key_command printing more than a key is refused without echoing it", async () => {
+  const before = mock.seen.length;
+  const m = model("mock.gpt", { keyEnv: undefined, keyCommand: "printf 'warning: something\\nSECRET-TOKEN-123'" });
+  await assert.rejects(api(m).messages.create(params), (err) => {
+    assert.equal(err.status, 401);
+    assert.doesNotMatch(err.message, /SECRET|warning/);
+    return true;
+  });
+  assert.equal(mock.seen.length, before);
+});
+
 test("routeProblem", () => {
   delete process.env.UNSET_ROUTE_KEY;
   assert.match(routeProblem(model("mock.gpt", { keyEnv: "UNSET_ROUTE_KEY" })), /UNSET_ROUTE_KEY/);

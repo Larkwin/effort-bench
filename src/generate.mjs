@@ -5,7 +5,7 @@ import { providerFor, providerName, routeProblem, nativeEffort, keyRefused, refu
 import { extractHtml, codeStats } from "./extract.mjs";
 import { writeJson, readJson, costUsd, pool, shuffle, log, usd, sha, sleep } from "./util.mjs";
 import { submitBatch, submitRouteBatch, pendingIds } from "./batch.mjs";
-import { routeCaps, spendByRoute } from "./spend.mjs";
+import { routeCaps, spendByRoute, pendingByRoute } from "./spend.mjs";
 
 // The Anthropic client, for batches, `collect` and `doctor`. Synchronous calls use clientFor(model), which
 // returns a client with the same surface for whichever kind of endpoint serves the model.
@@ -146,13 +146,13 @@ export async function runGenerate(cfg, opts) {
       log(`This batch is estimated at ${usd(est)}; with ${usd(spent)} already spent that passes the ${usd(budget)} budget. Raise it with --budget, or pass --force.`);
       return;
     }
-    const byRoute = spendByRoute(cfg);
+    const byRoute = spendByRoute(cfg), pendingRoutes = pendingByRoute(cfg);
     for (const route of new Map(todo.map((r) => [r.model.route?.name, r.model.route])).values()) {
       if (route?.budgetUsd == null) continue;
       const routeEst = todo.filter((r) => r.model.route?.name === route.name).reduce((s, r) => s + estOf(r), 0);
-      const routeSpent = byRoute.get(route.name)?.total || 0;
+      const routeSpent = (byRoute.get(route.name)?.total || 0) + (pendingRoutes.get(route.name) || 0);
       if (routeSpent + routeEst > route.budgetUsd && !opts.force) {
-        log(`The ${route.name} part of this batch is estimated at ${usd(routeEst)}; with ${usd(routeSpent)} already spent that passes the route's cap of ${usd(route.budgetUsd)}. Raise budget_usd in the route table, leave its models out with --models, or pass --force.`);
+        log(`The ${route.name} part of this batch is estimated at ${usd(routeEst)}; with ${usd(routeSpent)} already spent or in open batches that passes the route's cap of ${usd(route.budgetUsd)}. Raise budget_usd in the route table, leave its models out with --models, or pass --force.`);
         return;
       }
     }
@@ -161,7 +161,7 @@ export async function runGenerate(cfg, opts) {
     if (anthropicRuns.length) await submitBatch(client(), cfg, "generate", anthropicRuns.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })));
     for (const model of new Map(todo.filter((r) => providerName(r.model) !== "anthropic").map((r) => [r.model.id, r.model])).values()) {
       const runs = todo.filter((r) => r.model.id === model.id);
-      await submitRouteBatch(cfg, "generate", model, runs.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })));
+      await submitRouteBatch(cfg, "generate", model, runs.map((r) => ({ custom_id: r.id, params: genParams(cfg, r) })), { estimate: runs.reduce((s, r) => s + estOf(r), 0) });
     }
     return;
   }

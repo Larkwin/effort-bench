@@ -3,14 +3,28 @@
 // shows them apart, and a route can carry its own spending cap (budget_usd in routes.local.yaml).
 import fs from "node:fs";
 import path from "node:path";
-import { readJson } from "./util.mjs";
-import { log, usd } from "./util.mjs";
+import { readJson, log, usd } from "./util.mjs";
+import { routeFor } from "./routes.mjs";
 
 const round = (x) => Math.round(x * 1e6) / 1e6;
 
 export function routeNameOf(cfg, modelId) {
   const m = [...(cfg.models || []), ...(cfg.judges || [])].find((x) => x.id === modelId);
-  return m?.route?.name ?? (/^claude-/.test(modelId || "") ? "anthropic" : "unknown");
+  if (m?.route?.name) return m.route.name;
+  // A judge named only in judge.model (or pairwise.model) isn't in either list: ask the route table.
+  if (cfg._routes?.models?.[modelId]) { try { return routeFor(modelId, cfg._routes).name; } catch {} }
+  return /^claude-/.test(modelId || "") ? "anthropic" : "unknown";
+}
+
+// Estimated cost of batches submitted through a route's batch module and not collected yet, by route.
+export function pendingByRoute(cfg) {
+  const out = new Map();
+  for (const b of readJson(path.join(cfg._dir || "", "batches.json"), []) || []) {
+    if (b.collected || !b.module || !b.estimate_usd) continue;
+    const name = routeNameOf(cfg, b.model);
+    out.set(name, round((out.get(name) || 0) + b.estimate_usd));
+  }
+  return out;
 }
 
 export function spendByRoute(cfg) {
@@ -41,16 +55,29 @@ export function spendByRoute(cfg) {
 // counts what a finished call cost. A cap is checked before each call starts, so calls already in flight
 // can take a route slightly past it.
 export function routeCaps(cfg) {
-  const spent = new Map([...spendByRoute(cfg)].map(([k, v]) => [k, v.total]));
-  const told = new Set();
+  // Spent so far, plus what open batches on the route are estimated to cost.
+  const pending = pendingByRoute(cfg);
+  const spent = new Map([...spendByRoute(cfg)].map(([k, v]) => [k, v.total + (pending.get(k) || 0)]));
+  for (const [k, v] of pending) if (!spent.has(k)) spent.set(k, v);
+  const told = new Set(), blind = new Set();
   return {
     over(model) {
       const r = model?.route;
       if (r?.budgetUsd == null) return false;
+      if (blind.has(r.name)) return true;
       if ((spent.get(r.name) || 0) < r.budgetUsd) return false;
       if (!told.has(r.name)) { told.add(r.name); log(`Route ${r.name} reached its spending cap of ${usd(r.budgetUsd)} (spent ${usd(spent.get(r.name))}); not starting more calls on it.`); }
       return true;
     },
-    add(model, cost) { const n = model?.route?.name; if (n && cost) spent.set(n, (spent.get(n) || 0) + cost); },
+    add(model, cost) {
+      const r = model?.route;
+      if (!r?.name) return;
+      // A capped route whose host doesn't report usage can't be held to its cap, so it stops.
+      if (cost == null && r.budgetUsd != null) {
+        if (!blind.has(r.name)) { blind.add(r.name); log(`Route ${r.name} returned a call with unknown cost, so its cap can't be enforced; not starting more calls on it.`); }
+        return;
+      }
+      if (cost) spent.set(r.name, (spent.get(r.name) || 0) + cost);
+    },
   };
 }

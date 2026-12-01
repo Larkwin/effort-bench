@@ -17,6 +17,8 @@ const OUT_MIXED = path.join(ROOT, "results/mock-mixed");
 const OUT_BUDGET = path.join(ROOT, "results/mock-budget");
 const OUT_SCOPED = path.join(ROOT, "results/mock-scoped");
 const OUT_BATCH = path.join(ROOT, "results/mock-batch");
+const OUT_MULTI = path.join(ROOT, "results/mock-batch-multi");
+const OUT_QUIET = path.join(ROOT, "results/mock-nousage-capped");
 const runDir = (id) => path.join(OUT, "runs", id);
 const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 let mock;
@@ -31,7 +33,7 @@ function cli(args, env = {}) {
   });
 }
 
-const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET, OUT_SCOPED, OUT_BATCH]) fs.rmSync(d, { recursive: true, force: true }); };
+const clean = () => { for (const d of [OUT, OUT_FORBIDDEN, OUT_EDGE, OUT_MIXED, OUT_BUDGET, OUT_SCOPED, OUT_BATCH, OUT_MULTI, OUT_QUIET]) fs.rmSync(d, { recursive: true, force: true }); };
 before(async () => { clean(); mock = await startMockOpenAI({ port: 8788 }); });
 after(async () => { await mock.close(); clean(); });
 
@@ -179,7 +181,7 @@ test("a route with a batch module: submit, collect, half-price cost, cleanup", a
   assert.equal(batches[0].route, undefined);
   assert.equal(batches[0].job, undefined);
   const local = read(path.join(OUT_BATCH, "batches.local.json"));
-  assert.equal(local[batches[0].id].id, batches[0].id);
+  assert.equal(local[batches[0].id].id, "fake-1");
   assert.deepEqual(batches[0].custom_ids.sort(), ["mock-batchy__high__r01", "mock-batchy__low__r01"]);
   // First collect: not ended yet, but the job's own state (changed by the module) must be kept.
   const first = await cli(["collect", "--config", "test/bench.mock-batch.yaml"], env);
@@ -199,6 +201,50 @@ test("a route with a batch module: submit, collect, half-price cost, cleanup", a
   const state = read(path.join(OUT_BATCH, "fake-state.json"));
   assert.equal(state.jobs["fake-1"].cleaned, true);
   assert.deepEqual(state.jobs["fake-1"].efforts.sort(), ["high", "low"]);
+});
+
+test("a route's cap counts batches still open", async () => {
+  fs.rmSync(OUT_BATCH, { recursive: true, force: true });
+  const env = { BENCH_ROUTES: "test/routes.mock-batch-capped2.yaml", ANTHROPIC_API_KEY: "" };
+  const one = await cli(["run", "--config", "test/bench.mock-batch.yaml", "--batch", "--efforts", "low"], env);
+  assert.equal(read(path.join(OUT_BATCH, "batches.json")).length, 1, one.out);
+  const two = await cli(["run", "--config", "test/bench.mock-batch.yaml", "--batch", "--efforts", "high"], env);
+  assert.match(two.out, /cap/i);
+  assert.equal(read(path.join(OUT_BATCH, "batches.json")).length, 1, two.out);
+});
+
+test("a capped route whose host reports no usage stops after the first unknown cost", async () => {
+  const { out } = await cli(["run", "--config", "test/bench.mock-nousage-capped.yaml"], { BENCH_ROUTES: "test/routes.mock-nousage-capped.yaml" });
+  assert.equal(fs.readdirSync(path.join(OUT_QUIET, "runs")).length, 1, out);
+  assert.match(out, /unknown/i);
+});
+
+test("collect survives misbehaving batch modules, and nothing a module returns leaks into results", async () => {
+  const env = { BENCH_ROUTES: "test/routes.mock-batch-multi.yaml", ANTHROPIC_API_KEY: "" };
+  const sub = await cli(["run", "--config", "test/bench.mock-batch-multi.yaml", "--batch"], env);
+  assert.equal(sub.code, 0, sub.out);
+  const ids = read(path.join(OUT_MULTI, "batches.json")).map((b) => b.id);
+  for (const id of ids) assert.doesNotMatch(id, /projects|locations|123456789012/);
+  // A record whose local job details are gone is skipped, not fatal.
+  const local = read(path.join(OUT_MULTI, "batches.local.json"));
+  const recs = read(path.join(OUT_MULTI, "batches.json"));
+  const goodId = recs.find((b) => b.model === "mock-good").id;
+  fs.writeFileSync(path.join(OUT_MULTI, "batches.local.json"), JSON.stringify(Object.fromEntries(Object.entries(local).filter(([k]) => k !== goodId))));
+  await cli(["collect", "--config", "test/bench.mock-batch-multi.yaml"], env); // first poll: not ended
+  const col = await cli(["collect", "--config", "test/bench.mock-batch-multi.yaml"], env);
+  assert.equal(col.code, 0, col.out);
+  const after = read(path.join(OUT_MULTI, "batches.json"));
+  const by = (m) => after.find((b) => b.model === m);
+  assert.equal(by("mock-bad").collected, false);      // status throws every time: stays open
+  assert.equal(by("mock-good").collected, false);     // local job missing: skipped
+  assert.equal(by("mock-cleanfail").collected, true); // cleanup threw after results were saved
+  assert.equal(by("mock-leaky").collected, true);
+  assert.match(col.out, /status failed/);
+  const ok = read(path.join(OUT_MULTI, "runs", "mock-leaky__low__r01", "meta.json"));
+  assert.equal(ok.model_returned, "mock-leaky");
+  const bad = read(path.join(OUT_MULTI, "runs", "mock-leaky__high__r01", "meta.json"));
+  for (const leak of [/127\.0\.0\.1/, /vendor\.raw-model/, /us-east-9/, /123456789012/]) assert.doesNotMatch(bad.error.message, leak);
+  assert.doesNotMatch(JSON.stringify(after), /projects\/|123456789012/);
 });
 
 test("plan reports a missing route key", async () => {

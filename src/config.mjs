@@ -32,6 +32,9 @@ export function withRoute(m, table) {
   catch (err) { route = { kind: "unknown", name: table.models?.[m.id]?.route ?? "?", id: m.id, problem: err.message }; }
   // Only Claude models go to the Anthropic API by default; anything else needs an entry, or it would be sent
   // there by mistake and fail once per run.
+  if (route.kind !== "anthropic" && route.kind !== "unknown" && !route.keyEnv && !route.keyCommand) {
+    route = { ...route, problem: `Route ${route.name} has no key_env or key_command, so ${m.id} has no key.` };
+  }
   if (route.kind === "anthropic" && !table.models?.[m.id] && !/^claude-/.test(m.id)) {
     route = { ...route, problem: `No route for ${m.id}: add it under models: in ${table.file || "routes.local.yaml"} (see routes.example.yaml).` };
   }

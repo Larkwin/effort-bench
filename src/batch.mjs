@@ -2,7 +2,8 @@
 // results/<exp>/batches.json records every batch submitted, what it was for, and whether it was collected.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { readJson, writeJson, log, sleep, errorDetail, ROOT } from "./util.mjs";
+import { readJson, writeJson, log, sleep, errorDetail, ROOT, sha } from "./util.mjs";
+import { scrubber } from "./routes.mjs";
 
 const file = (cfg) => path.join(cfg._dir, "batches.json");
 // A batch module's own job details (which can name the host) live beside it, gitignored.
@@ -87,6 +88,8 @@ export async function submitBatch(client, cfg, kind, requests, { maxBytes = 20e6
 // A route can name a batch module (batch.module in the local route table) for endpoints with their own batch
 // service. The module takes the harness's internal requests and returns internal messages:
 //   submit({ requests: [{ custom_id, params }], model, route, options }) → { id, created_at }
+// The harness gives each batch its own public id, puts the canonical model name on every message, and
+// scrubs error text, so a module needn't avoid host details in what it returns.
 //   status({ job, model, route, options }) → { ended, state, counts, created_at, ended_at }
 //     (the module may change `job` here; the harness saves it after every poll)
 //   results({ job, model, route, options }) → async iterable of { custom_id, result: { type: "succeeded", message } | { type: "errored", error } }
@@ -94,38 +97,67 @@ export async function submitBatch(client, cfg, kind, requests, { maxBytes = 20e6
 // `options` is the route's batch block, so a module can take its own settings from there.
 export const loadBatchModule = (route) => import(pathToFileURL(path.resolve(ROOT, route.batch.module)).href);
 
-export async function submitRouteBatch(cfg, kind, model, requests) {
+export async function submitRouteBatch(cfg, kind, model, requests, { estimate = null } = {}) {
   const mod = await loadBatchModule(model.route);
   const job = await mod.submit({ requests, model, route: model.route, options: model.route.batch, log });
-  saveJob(cfg, job.id, job);
+  // The public record gets the harness's own id: a module's job id can be a host resource path.
+  const id = `mb_${sha(`${model.id}|${job.id}|${job.created_at ?? ""}`)}`;
+  saveJob(cfg, id, job);
   const list = loadBatches(cfg);
-  list.push({ id: job.id, kind, module: true, model: model.id, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), collected: false });
+  list.push({ id, kind, module: true, model: model.id, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), estimate_usd: estimate == null ? null : +estimate.toFixed(6), collected: false });
   saveBatches(cfg, list);
-  log(`Submitted ${kind} batch ${job.id} for ${model.id}: ${requests.length} requests. Run \`collect\` later, or pass --wait.`);
+  log(`Submitted ${kind} batch ${id} for ${model.id}: ${requests.length} requests. Run \`collect\` later, or pass --wait.`);
   return job;
+}
+
+// Whatever a module hands back is checked before it reaches results: the canonical model name, and error
+// text scrubbed of the route's host, its own model ID, regions and account numbers.
+function neutral(entry, model) {
+  const route = model.route;
+  const base = scrubber({ routes: { r: { base_url: route.baseUrl } }, scrub: route.scrub || [] });
+  const scrub = (t) => base(route.id && route.id !== model.id ? String(t ?? "").split(route.id).join(model.id) : t);
+  if (entry.result?.type === "succeeded" && entry.result.message) entry.result.message.model = model.id;
+  else if (entry.result?.error) {
+    const msg = entry.result.error.error?.message ?? entry.result.error.message ?? String(entry.result.error);
+    entry.result.error = { error: { message: scrub(msg).slice(0, 500) } };
+  }
+  return entry;
 }
 
 async function collectRouteBatch(cfg, b, handlers, list) {
   const model = [...(cfg.models || []), ...(cfg.judges || [])].find((m) => m.id === b.model);
   if (!model?.route?.batch) { log(`${b.kind} batch ${b.id}: model ${b.model} has no batch module in the route table now; skipping.`); return false; }
-  const mod = await loadBatchModule(model.route);
   const job = loadJobs(cfg)[b.id] || b.job;
+  if (!job) { log(`${b.kind} batch ${b.id}: its job details aren't in batches.local.json on this machine; skipping it.`); return false; }
   const ctx = { job, model, route: model.route, options: model.route.batch, log };
-  const st = await mod.status(ctx);
+  // One failing batch is logged and left open; the others are still collected.
+  let mod, st;
+  try {
+    mod = await loadBatchModule(model.route);
+    st = await mod.status(ctx);
+  } catch (err) {
+    log(`${b.kind} batch ${b.id}: ${errorDetail(err).slice(0, 300)}; leaving it open.`);
+    return false;
+  }
   // A module may keep state in its job between polls (e.g. follow-up rounds); save it either way.
   saveJob(cfg, b.id, job);
   if (!st.ended) { log(`${b.kind} batch ${b.id}: ${st.state} (${JSON.stringify(st.counts || {})})`); return false; }
   const timing = { batch_id: b.id, batch_created_at: st.created_at ?? b.created_at, batch_ended_at: st.ended_at ?? null };
   let n = 0;
   const counts = { succeeded: 0, errored: 0 };
-  for await (const entry of mod.results(ctx)) { await handlers[b.kind](entry, timing, b); n++; counts[entry.result.type === "succeeded" ? "succeeded" : "errored"]++; }
-  await mod.cleanup?.(ctx);
-  saveJob(cfg, b.id, job);
-  // Only neutral fields in the committed record.
-  delete b.job; delete b.route;
+  try {
+    for await (const entry of mod.results(ctx)) { await handlers[b.kind](neutral(entry, model), timing, b); n++; counts[entry.result.type === "succeeded" ? "succeeded" : "errored"]++; }
+  } catch (err) {
+    log(`${b.kind} batch ${b.id}: reading results failed (${errorDetail(err).slice(0, 300)}); leaving it open.`);
+    return false;
+  }
+  // Marked collected before cleanup, so a cleanup failure can't make the results be read twice.
+  delete b.job; delete b.route; // only neutral fields in the committed record
   b.collected = true; b.ended_at = timing.batch_ended_at; b.request_counts = counts;
   saveBatches(cfg, list);
   log(`Collected ${n} results from ${b.kind} batch ${b.id}.`);
+  try { await mod.cleanup?.(ctx); } catch (err) { log(`${b.kind} batch ${b.id}: cleanup failed (${errorDetail(err).slice(0, 200)}).`); }
+  saveJob(cfg, b.id, job);
   return true;
 }
 

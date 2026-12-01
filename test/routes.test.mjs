@@ -59,3 +59,10 @@ test("a route can get its key from a command, and carry a spending cap", () => {
   assert.deepEqual(r.headers, { "X-Test-Tier": "flex" });
   assert.deepEqual(routeFor("gpt-x", t).headers, {});
 });
+
+test("an openai-compatible route with no key setting is a problem, never the Anthropic key", () => {
+  const t = { routes: { bare: { kind: "openai-compatible", base_url: "http://127.0.0.1:1/v1" } }, models: { "x-model": { route: "bare", id: "x" } }, scrub: [] };
+  const m = withRoute({ id: "x-model" }, t);
+  assert.notEqual(m.route.keyEnv, "ANTHROPIC_API_KEY");
+  assert.match(m.route.problem, /key_env or key_command/);
+});

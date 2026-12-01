@@ -31,7 +31,7 @@ export function routeFor(modelId, table) {
     kind: r.kind || "anthropic",
     name,
     baseUrl: r.base_url || null,
-    keyEnv: r.key_env || (r.key_command ? null : ANTHROPIC.key_env),
+    keyEnv: r.key_env || ((r.kind || "anthropic") === "anthropic" ? ANTHROPIC.key_env : null),
     id: m?.id || modelId,
     extra: r.extra || {},
     price: m?.price || null,

@@ -29,6 +29,9 @@ function commandKey(cmd) {
   try { key = execSync(cmd, { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] }).trim(); }
   catch (err) { throw new RouteError(`key_command failed (${err.status ?? err.code ?? "error"}); run it yourself to see why.`, { status: 401 }); }
   if (!key) throw new RouteError("key_command printed nothing.", { status: 401 });
+  // Anything but one printable token (e.g. a warning line before the key) is refused, and never echoed:
+  // an invalid header value would otherwise carry the key into error text.
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new RouteError("key_command printed more than a single-line key; make it print only the key.", { status: 401 });
   commandKeys.set(cmd, { key, at: Date.now() });
   return key;
 }
