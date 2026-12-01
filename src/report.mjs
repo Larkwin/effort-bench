@@ -76,7 +76,8 @@ export function buildReport(cfg, opts = {}) {
     rubric: cfg.rubricText,
     config: {
       models: cfg.models.map((m) => ({ id: m.id, label: m.label, price: m.price })),
-      efforts: cfg.efforts,
+      // "default" (models with no effort setting) sorts first when any model uses it.
+      efforts: [...(cfg.models.some((m) => m.efforts === "none") ? ["default"] : []), ...cfg.efforts],
       runs_per_cell: cfg.runs_per_cell,
       generation: cfg.generation,
       judge: { model: mock ? "heuristic stand-in" : cfg.judge.model, effort: mock ? "n/a" : cfg.judge.effort, passes: cfg.judge.passes },

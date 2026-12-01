@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, plannedRuns, runState, existingRuns } from "./config.mjs";
+import { loadConfig, plannedRuns, runState, existingRuns, effortLevels } from "./config.mjs";
 import { runGenerate, generationBatchHandler, measuredAverages, client } from "./generate.mjs";
 import { collectBatches, loadBatches } from "./batch.mjs";
 import { runChecks } from "./check.mjs";
@@ -79,7 +79,7 @@ function plan(cfg, opts) {
   const promptTokens = Math.round((cfg.promptText.length + (cfg.systemText?.length || 0)) / 3.6);
   const rows = [];
   let total = 0, totalBatch = 0, todoN = 0;
-  for (const m of cfg.models) for (const e of cfg.efforts) {
+  for (const m of cfg.models) for (const e of effortLevels(m, cfg.efforts)) {
     const rs = runs.filter((r) => r.model.id === m.id && r.effort === e);
     if (!rs.length) continue;
     const done = rs.filter((r) => runState(r).generated).length;
@@ -102,7 +102,7 @@ function plan(cfg, opts) {
   console.log(`Budget cap for synchronous generation: ${usd(cfg.generation.budget_usd)}. * = measured average from earlier runs.`);
   const problems = cfg.models.map((m) => routeProblem(m)).filter(Boolean);
   if (problems.length) console.log(`Not runnable yet: ${problems.join(" ")}`);
-  const skipped = cfg.models.flatMap((m) => cfg.efforts.filter((e) => nativeEffort(m, e) === null).map((e) => `${m.label || m.id} · ${e}`));
+  const skipped = cfg.models.filter((m) => m.efforts !== "none").flatMap((m) => cfg.efforts.filter((e) => nativeEffort(m, e) === null).map((e) => `${m.label || m.id} · ${e}`));
   if (skipped.length) console.log(`Left out because the model doesn't offer that effort level: ${skipped.join(", ")}.`);
   const open = loadBatches(cfg).filter((b) => !b.collected);
   if (open.length) console.log(`Open batches: ${open.map((b) => `${b.kind} ${b.id} (${b.custom_ids.length})`).join(", ")}. Run \`collect\`.`);

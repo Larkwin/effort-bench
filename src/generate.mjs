@@ -17,9 +17,9 @@ export function genParams(cfg, run) {
     model: run.model.id,
     max_tokens: maxTokensFor(cfg, run.model),
     messages: [{ role: "user", content: cfg.promptText }],
-    output_config: { effort: nativeEffort(run.model, run.effort) },
     thinking: { type: "adaptive", display: cfg.generation.thinking_display },
   };
+  if (run.effort !== "default") p.output_config = { effort: nativeEffort(run.model, run.effort) };
   if (cfg.systemText) p.system = cfg.systemText;
   return p;
 }

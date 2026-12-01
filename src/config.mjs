@@ -37,13 +37,18 @@ export function withRoute(m, table) {
 export const shortModel = (id) => id.replace(/^claude-/, "").replace(/[^a-zA-Z0-9-]/g, "-");
 export const runId = (model, effort, n) => `${shortModel(model)}__${effort}__r${String(n).padStart(2, "0")}`;
 
+// The effort levels a model runs at. A model with no effort setting (`efforts: none`) runs once per repeat at
+// "default", sending no effort; otherwise the experiment's levels, minus any the model doesn't offer.
+export function effortLevels(model, cfgEfforts) {
+  if (model.efforts === "none") return ["default"];
+  return cfgEfforts.filter((e) => nativeEffort(model, e) !== null);
+}
+
 export function plannedRuns(cfg, { models, efforts, runs } = {}) {
   const ms = cfg.models.filter((m) => !models || models.includes(m.id) || models.includes(shortModel(m.id)));
-  const es = cfg.efforts.filter((e) => !efforts || efforts.includes(e));
   const n = runs ?? cfg.runs_per_cell;
   const out = [];
-  // A model that doesn't offer an effort level (nativeEffort null) gets no runs for it.
-  for (const m of ms) for (const e of es.filter((x) => nativeEffort(m, x) !== null)) for (let i = 1; i <= n; i++) {
+  for (const m of ms) for (const e of effortLevels(m, cfg.efforts).filter((x) => !efforts || efforts.includes(x))) for (let i = 1; i <= n; i++) {
     out.push({ id: runId(m.id, e, i), model: m, effort: e, n: i, dir: path.join(cfg._runsDir, runId(m.id, e, i)) });
   }
   return out;
