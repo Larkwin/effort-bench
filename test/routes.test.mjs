@@ -56,4 +56,6 @@ test("a route can get its key from a command, and carry a spending cap", () => {
   assert.equal(r.keyCommand, "echo from-command");
   assert.equal(r.budgetUsd, 2.5);
   assert.equal(routeFor("gpt-x", t).budgetUsd, null);
+  assert.deepEqual(r.headers, { "X-Test-Tier": "flex" });
+  assert.deepEqual(routeFor("gpt-x", t).headers, {});
 });

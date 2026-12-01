@@ -64,7 +64,7 @@ function makeClient(model) {
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        headers: { ...(route.headers || {}), "content-type": "application/json", authorization: `Bearer ${key}` },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

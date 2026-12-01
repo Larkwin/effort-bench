@@ -15,6 +15,7 @@ The goal is to put other vendors' models through the same brief, checks, judges 
     efforts: { low: <native>, medium: <native>, high: <native>, xhigh: null }
   ```
 - **Judges are interchangeable.** Any model with a route can score (`judge.model`) or judge pairs (`pairwise --judge`). Each judge keeps its own results file, and `pairwise --compare` puts them side by side. `calibrate --pairwise --judge <name>` checks a new judge on the three fixtures first.
+- **Request headers.** A route's `headers` are sent with every request, e.g. to pick a discounted service tier where an endpoint offers one; set that model's `price` override in the route table to match.
 - **Keys that expire.** Instead of `key_env`, a route can name a `key_command` that prints a short-lived key; it is run when needed and its output cached for 45 minutes.
 - **Spend per route.** Routes can be paid differently, so `plan` shows spend so far (generation, scoring, pairwise) and generation still to do for each route, on the console only. A route's `budget_usd` caps it: once the route has cost that much in the experiment, no new calls start on it (calls already running finish).
 - **`doctor`** sends one tiny request per route; **`plan`** lists any model it can't run yet and why (unknown route, key not set).

@@ -38,6 +38,7 @@ export function routeFor(modelId, table) {
     maxTokens: m?.max_tokens ?? null,
     scrub: table.scrub || [],
     keyCommand: r.key_command || null,
+    headers: r.headers || {},
     budgetUsd: r.budget_usd ?? null,
   };
 }

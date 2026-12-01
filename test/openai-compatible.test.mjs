@@ -99,6 +99,11 @@ test("a key_command route sends the command's output as the key", async () => {
   assert.equal(mock.seen.at(-1).token, "cmd-token");
 });
 
+test("a route's extra headers are sent with every request", async () => {
+  await api(model("mock.gpt", { headers: { "X-Test-Tier": "flex" } })).messages.stream(params).finalMessage();
+  assert.equal(mock.seen.at(-1).xh["x-test-tier"], "flex");
+});
+
 test("routeProblem", () => {
   delete process.env.UNSET_ROUTE_KEY;
   assert.match(routeProblem(model("mock.gpt", { keyEnv: "UNSET_ROUTE_KEY" })), /UNSET_ROUTE_KEY/);
