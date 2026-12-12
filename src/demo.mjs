@@ -83,7 +83,9 @@ export function demoJudge(cfg) {
 // `bench calibrate`: put the three fixtures (known-good, almost-right, unsupervised-AI look) through the
 // real checks and the real judge. If the judge can't rank these three correctly, don't trust it on 100 runs.
 export function buildCalibration(cfg) {
-  fs.rmSync(cfg._dir, { recursive: true, force: true });
+  // Only the fixture runs are rebuilt. The calibration folder also keeps each pairwise judge's results
+  // (calibration/pairwise/<judge>.json), and calibrating one judge must not delete another's.
+  fs.rmSync(cfg._runsDir, { recursive: true, force: true });
   const ref = fixture("reference.html");
   const set = [["reference", "Fixture: reference", ref], ["almost-right", "Fixture: almost right", buggy(ref)], ["generic", "Fixture: generic AI look", fixture("generic.html")]];
   for (const [slug, label, html] of set) {
