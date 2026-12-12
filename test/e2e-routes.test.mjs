@@ -301,6 +301,19 @@ test("pairwise --batch through a route's batch module: cap, submit, no resubmit,
   }
   const jobId = read(path.join(OUT_BATCH, "batches.local.json"))[rec.id].id;
   assert.equal(read(path.join(OUT_BATCH, "fake-state.json")).jobs[jobId].cleaned, true);
+
+  // Past the route's max_mb, a submission is split into several batches, each with its share of the estimate.
+  const split = await cli(["pairwise", ...cfg, "--batch", "--force"], { ...env, BENCH_ROUTES: "test/routes.mock-batch-split.yaml" });
+  assert.equal(split.code, 0, split.out);
+  const parts = pairwiseBatches().slice(1);
+  assert.equal(parts.length, 2, split.out);
+  assert.deepEqual(parts.map((b) => b.custom_ids.length), [1, 1]);
+  assert.equal(parts[0].estimate_usd, parts[1].estimate_usd);
+  assert.ok(parts.every((b) => b.judge.key === "mock-batchy-medium"));
+  await cli(["collect", ...cfg], env);
+  await cli(["collect", ...cfg], env);
+  assert.ok(pairwiseBatches().every((b) => b.collected));
+  assert.equal(read(path.join(OUT_BATCH, "pairwise", "mock-batchy-medium.json")).judgments.length, 2);
 });
 
 test("plan reports a missing route key", async () => {
