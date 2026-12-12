@@ -87,6 +87,8 @@ export function buildReport(cfg, opts = {}) {
     runs,
     // Every pairwise judge that has results; the viewer shows the primary one (the config's) first.
     pairwise_judges: pairwiseJudges(cfg),
+    // The ballot's pairs (ballot.json), served once each by the viewer's "ballot" pool. Blocks stay out of the page.
+    ballot: readJson(path.join(cfg._dir, "ballot.json"))?.pairs?.map((p) => [p.a, p.b]) || null,
   };
   const tpl = fs.readFileSync(path.join(ROOT, "src", "viewer.html"), "utf8");
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);

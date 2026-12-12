@@ -145,7 +145,7 @@ function saveJudgment(cfg, s, lo, hi, order, message, mode) {
 }
 
 // Seeded shuffle so the schedule is the same every time it's built.
-function rng(seed) { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+export function rng(seed) { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
 
 function cellsOf(runs) {
   const byCell = new Map();
@@ -364,7 +364,7 @@ const byEffort = (id) => id.split("__")[1];
 const pct = (x) => `${Math.round(100 * x)}%`;
 // Win rate per group, from pairs whose two sides fall in different groups (a same-model pair says
 // nothing about that model against the others). Ties count half.
-function winRates(vs, key) {
+export function winRates(vs, key) {
   const t = {};
   for (const v of vs) {
     if (key(v.lo) === key(v.hi)) continue;

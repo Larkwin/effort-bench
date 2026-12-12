@@ -16,11 +16,19 @@ function benchData() {
   return s.slice(i, s.indexOf(";\n", i));
 }
 
-async function openViewer(votes = []) {
+// The committed report's data, with a ballot added when one is given.
+function withBallot(ballot) {
+  if (!ballot) return benchData();
+  const B = JSON.parse(benchData());
+  B.ballot = ballot;
+  return JSON.stringify(B).replace(/</g, "\\u003c").split("\u2028").join("\\u2028").split("\u2029").join("\\u2029");
+}
+
+async function openViewer(votes = [], ballot = null) {
   const tpl = fs.readFileSync(path.join(ROOT, "src", "viewer.html"), "utf8");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-viewer-"));
   const file = path.join(dir, "report.html");
-  fs.writeFileSync(file, tpl.replace("/*__BENCH_DATA__*/null", () => benchData()));
+  fs.writeFileSync(file, tpl.replace("/*__BENCH_DATA__*/null", () => withBallot(ballot)));
   const browser = await chromium.launch();
   const page = await browser.newPage();
   // Stub storage so the test controls which pairs count as already voted.
@@ -78,5 +86,52 @@ test("the judged-pairs pool says so when every judged pair has your vote", async
   try {
     await page.selectOption("#ab-pool", "judged");
     assert.match(await page.textContent("#ab-pair"), /voted on every pair the judges compared/);
+  } finally { await close(); }
+});
+
+// Six ballot pairs with apps on both sides. The first was already voted on in another pool, as a block C
+// repeat is: the ballot must still serve it.
+function sampleBallot() {
+  const ids = JSON.parse(benchData()).runs.filter((r) => r.html).map((r) => r.id).sort();
+  return [0, 2, 4, 6, 8, 10].map((i) => [ids[i], ids[i + 1]]);
+}
+
+test("the ballot pool is the default and serves each ballot pair exactly once", async () => {
+  const ballot = sampleBallot();
+  const earlier = [{ a: ballot[0][1], b: ballot[0][0], winner: "a", pool: "any", at: "2026-11-30T00:00:00.000Z" }];
+  const { page, close } = await openViewer(earlier, ballot);
+  try {
+    assert.equal(await page.inputValue("#ab-pool"), "ballot");
+    const served = [];
+    for (let i = 0; i < ballot.length; i++) {
+      served.push(keyOf(await page.evaluate(() => abState.pair)));
+      await page.keyboard.press("a");
+      await page.keyboard.press("n");
+    }
+    assert.deepEqual([...served].sort(), ballot.map(keyOf).sort());
+    assert.match(await page.textContent("#ab-pair"), /voted on every pair in the ballot/);
+    const votes = await page.evaluate(() => loadVotes());
+    assert.equal(votes.filter((v) => v.pool === "ballot").length, ballot.length);
+    assert.match(await page.textContent("#ab-count"), new RegExp(`${ballot.length} of ${ballot.length} ballot pairs done`));
+  } finally { await close(); }
+});
+
+test("a ballot resumes where you left off", async () => {
+  const ballot = sampleBallot();
+  const done = ballot.slice(0, 4).map(([a, b], n) => ({ a, b, winner: "b", pool: "ballot", at: new Date(n * 1000).toISOString() }));
+  const { page, close } = await openViewer(done, ballot);
+  try {
+    const left = new Set(ballot.slice(4).map(keyOf));
+    for (let i = 0; i < 10; i++) {
+      assert.ok(left.has(keyOf(await page.evaluate(() => abState.pair))));
+      await page.keyboard.press("s");
+    }
+  } finally { await close(); }
+});
+
+test("a report without a ballot offers no ballot pool", async () => {
+  const { page, close } = await openViewer();
+  try {
+    assert.equal(await page.$('#ab-pool option[value="ballot"]'), null);
   } finally { await close(); }
 });
