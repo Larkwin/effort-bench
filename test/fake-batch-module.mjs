@@ -12,7 +12,8 @@ export async function submit({ requests, options }) {
   const n = Object.keys(s.jobs).length + 1;
   // A leaky module returns a host resource path as its job id; the harness must not publish it.
   const id = options.leaky ? `projects/123456789012/locations/x/jobs/${n}` : `fake-${n}`;
-  s.jobs[id] = { ids: requests.map((r) => r.custom_id), efforts: requests.map((r) => r.params.output_config?.effort ?? null), cleaned: false };
+  const images = (r) => (Array.isArray(r.params.messages[0].content) ? r.params.messages[0].content.filter((b) => b.type === "image").length : 0);
+  s.jobs[id] = { ids: requests.map((r) => r.custom_id), efforts: requests.map((r) => r.params.output_config?.effort ?? null), images: requests.map(images), formats: requests.map((r) => r.params.output_config?.format?.type ?? null), cleaned: false };
   save(options.state, s);
   return { id, created_at: new Date().toISOString() };
 }
@@ -28,6 +29,12 @@ export async function status({ job, options }) {
 export async function* results({ job, model, options }) {
   const html = fs.readFileSync(new URL("../fixtures/reference.html", import.meta.url), "utf8");
   for (const id of load(options.state).jobs[job.id].ids) {
+    // A pairwise request (custom id pw__… or pwh__…) gets a verdict: submission 1 wins.
+    if (/^pwh?__/.test(id)) {
+      const verdict = { winner: "1", strength: "clear", deciding_factor: "brand", evidence: "Submission 1 follows the brand." };
+      yield { custom_id: id, result: { type: "succeeded", message: { id: null, type: "message", role: "assistant", model: model.id, content: [{ type: "text", text: JSON.stringify(verdict) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 9000, output_tokens: 1000 } } } };
+      continue;
+    }
     if (options.leaky && id.includes("__high__")) {
       yield { custom_id: id, result: { type: "errored", error: { error: { message: "vendor.raw-model failed at 127.0.0.1:8788 in us-east-9 for account 123456789012" } } } };
       continue;

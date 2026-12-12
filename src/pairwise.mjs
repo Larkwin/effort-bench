@@ -11,8 +11,8 @@ import { client, clientFor } from "./generate.mjs";
 import { providerName, routeProblem, keyRefused, refusedMessage } from "./providers/index.mjs";
 import { resolveModel } from "./models.mjs";
 import { deliveryOf } from "./extract.mjs";
-import { routeCaps } from "./spend.mjs";
-import { submitBatch, pendingIds } from "./batch.mjs";
+import { routeCaps, spendByRoute, pendingByRoute } from "./spend.mjs";
+import { submitBatch, submitRouteBatch, pendingIds } from "./batch.mjs";
 import { ROOT, readJson, writeJson, exists, pool, costUsd, log, usd, sha, sleep, table, errorDetail } from "./util.mjs";
 
 const SCHEMA = {
@@ -284,19 +284,34 @@ export async function runPairwise(cfg, opts = {}) {
   if (forfeits) log(`${forfeits} judgments decided without a judge: one side delivered no app.`);
   // --limit n: judge only the first n (e.g. a two-judgment smoke test before a big batch with a new judge).
   if (opts.limit) jobs = jobs.slice(0, opts.limit);
-  const perCall = ((4 * 1550 + 3200) * s.price.input + 1800 * s.price.output) / 1e6;
-  log(`${jobs.length} judgments to make (both orders per pair), about ${usd(perCall * jobs.length)} synchronous or ${usd((perCall * jobs.length) / 2)} with --batch. Judge ${s.label} at ${s.effort} effort → pairwise/${s.key}.json`);
+  // Cost per judgment: this judge's own average once it has a few (how a host counts image tokens varies a
+  // lot), otherwise a rough figure for four screenshots, the prompt and a short reply.
+  const paid = loadStore(cfg, s).judgments.filter((j) => j.mode !== "forfeit" && j.cost_usd != null).map((j) => (j.mode === "batch" ? 2 : 1) * j.cost_usd);
+  const perCall = paid.length >= 3 ? paid.reduce((a, b) => a + b, 0) / paid.length : ((4 * 1550 + 3200) * s.price.input + 1800 * s.price.output) / 1e6;
+  log(`${jobs.length} judgments to make (both orders per pair), about ${usd(perCall * jobs.length)} synchronous or ${usd((perCall * jobs.length) / 2)} with --batch${paid.length >= 3 ? ` (from this judge's ${paid.length} earlier judgments)` : ""}. Judge ${s.label} at ${s.effort} effort → pairwise/${s.key}.json`);
   if (opts.dryRun) return;
 
   if (jobs.length) {
     const problem = routeProblem(s.modelObj);
     if (problem) return log(`Can't judge with ${s.model}: ${problem}`);
-    if (opts.batch && s.provider !== "anthropic") return log(`--batch only works for judges on the Anthropic API; run ${s.model} without --batch.`);
-    const api = opts.batch ? client() : clientFor(s.modelObj);
     if (opts.batch) {
-      await submitBatch(api, cfg, "pairwise", jobs.map((j) => ({ custom_id: customId(j.lo, j.hi, j.order), params: pairParams(cfg, s, runs, j.lo, j.hi, j.order) })), { meta: { judge: { model: s.model, effort: s.effort, key: s.key }, pairs: pairMapOf(jobs) } });
+      // Anthropic judges batch through the Messages Batches API; other routes only if they name a batch module.
+      const viaModule = s.provider !== "anthropic";
+      if (viaModule && !s.modelObj.route?.batch) return log(`--batch works for judges on the Anthropic API and on routes with a batch module; ${s.model}'s route has none. Run it without --batch.`);
+      // A batch can't be stopped part-way, so a capped route is checked against the whole estimate first.
+      // (No --force way past it: in pairwise, --force also re-judges every pair already judged.)
+      const est = (perCall * jobs.length) / 2, route = s.modelObj.route;
+      if (route?.budgetUsd != null) {
+        const routeSpent = (spendByRoute(cfg).get(route.name)?.total || 0) + (pendingByRoute(cfg).get(route.name) || 0);
+        if (routeSpent + est > route.budgetUsd) return log(`This batch is estimated at ${usd(est)}; with ${usd(routeSpent)} already spent or in open batches on route ${route.name}, that passes its cap of ${usd(route.budgetUsd)}. Raise budget_usd in the route table, or judge fewer pairs (--limit).`);
+      }
+      const requests = jobs.map((j) => ({ custom_id: customId(j.lo, j.hi, j.order), params: pairParams(cfg, s, runs, j.lo, j.hi, j.order) }));
+      const meta = { judge: { model: s.model, effort: s.effort, key: s.key }, pairs: pairMapOf(jobs) };
+      if (viaModule) await submitRouteBatch(cfg, "pairwise", s.modelObj, requests, { estimate: est, meta });
+      else await submitBatch(client(), cfg, "pairwise", requests, { meta });
       return;
     }
+    const api = clientFor(s.modelObj);
     let spent = 0, n = 0, stopped = false;
     const caps = routeCaps(cfg);
     await pool(jobs, s.concurrency, async (job) => {

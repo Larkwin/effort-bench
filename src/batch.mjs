@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { readJson, writeJson, log, sleep, errorDetail, ROOT, sha } from "./util.mjs";
 import { scrubber } from "./routes.mjs";
+import { resolveModel } from "./models.mjs";
 
 const file = (cfg) => path.join(cfg._dir, "batches.json");
 // A batch module's own job details (which can name the host) live beside it, gitignored.
@@ -97,14 +98,15 @@ export async function submitBatch(client, cfg, kind, requests, { maxBytes = 20e6
 // `options` is the route's batch block, so a module can take its own settings from there.
 export const loadBatchModule = (route) => import(pathToFileURL(path.resolve(ROOT, route.batch.module)).href);
 
-export async function submitRouteBatch(cfg, kind, model, requests, { estimate = null } = {}) {
+// `meta` is stored on the batch record, as with submitBatch (a pairwise batch keeps its judge and pair map there).
+export async function submitRouteBatch(cfg, kind, model, requests, { estimate = null, meta = {} } = {}) {
   const mod = await loadBatchModule(model.route);
   const job = await mod.submit({ requests, model, route: model.route, options: model.route.batch, log });
   // The public record gets the harness's own id: a module's job id can be a host resource path.
   const id = `mb_${sha(`${model.id}|${job.id}|${job.created_at ?? ""}`)}`;
   saveJob(cfg, id, job);
   const list = loadBatches(cfg);
-  list.push({ id, kind, module: true, model: model.id, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), estimate_usd: estimate == null ? null : +estimate.toFixed(6), collected: false });
+  list.push({ id, kind, ...meta, module: true, model: model.id, created_at: job.created_at, custom_ids: requests.map((r) => r.custom_id), estimate_usd: estimate == null ? null : +estimate.toFixed(6), collected: false });
   saveBatches(cfg, list);
   log(`Submitted ${kind} batch ${id} for ${model.id}: ${requests.length} requests. Run \`collect\` later, or pass --wait.`);
   return job;
@@ -125,7 +127,9 @@ function neutral(entry, model) {
 }
 
 async function collectRouteBatch(cfg, b, handlers, list) {
-  const model = [...(cfg.models || []), ...(cfg.judges || [])].find((m) => m.id === b.model);
+  // A pairwise judge can be named only in the route table, not under models: or judges:.
+  let model = [...(cfg.models || []), ...(cfg.judges || [])].find((m) => m.id === b.model);
+  if (!model) { try { model = resolveModel(cfg, b.model); } catch {} }
   if (!model?.route?.batch) { log(`${b.kind} batch ${b.id}: model ${b.model} has no batch module in the route table now; skipping.`); return false; }
   const job = loadJobs(cfg)[b.id] || b.job;
   if (!job) { log(`${b.kind} batch ${b.id}: its job details aren't in batches.local.json on this machine; skipping it.`); return false; }
