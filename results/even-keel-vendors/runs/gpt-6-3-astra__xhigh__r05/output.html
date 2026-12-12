@@ -1,0 +1,1780 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f5">
+  <title>Even Keel — Trip expense splitter</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&amp;family=Fraunces:opsz,wght@9..144,500..700&amp;display=swap">
+  <style>
+    :root {
+      --harbour: #1f3a4d;
+      --signal: #c2462b;
+      --signal-hover: #a83a23;
+      --ink: #1f3a4d;
+      --muted: #566b77;
+      --page: #f7f8f5;
+      --line: #dde4e1;
+      --field-line: #b9c6ca;
+      --teal: #276a65;
+      --focus: #126e89;
+      --serif: "Fraunces", Georgia, serif;
+      --sans: "DM Sans", system-ui, sans-serif;
+      --card-pad: 26px;
+      --gap: 20px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      color-scheme: light;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font: 400 15px/1.5 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, p, ul, ol, fieldset { margin: 0; }
+    ul, ol { list-style: none; padding: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button, select, input[type="checkbox"] { cursor: pointer; }
+    button { border: 0; background: none; padding: 0; }
+    button, input, select { -webkit-tap-highlight-color: transparent; }
+    button { touch-action: manipulation; }
+    [hidden] { display: none !important; }
+
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 4px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .icon {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vertical-align: middle;
+      pointer-events: none;
+    }
+
+    main {
+      width: min(1120px, calc(100% - clamp(48px, 8vw, 104px)));
+      margin: 0 auto;
+      padding-bottom: 48px;
+    }
+
+    /* Masthead */
+    .masthead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 88px;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: 600 32px/1 var(--serif);
+      letter-spacing: -1.35px;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 44px;
+      height: 44px;
+      flex: none;
+    }
+
+    .header-tools,
+    .save-status,
+    .help-button {
+      display: flex;
+      align-items: center;
+    }
+
+    .header-tools { gap: 23px; }
+    .save-status, .help-button { gap: 8px; font-size: 14px; }
+    .save-status { color: var(--muted); font-weight: 450; }
+    .save-status .icon { color: var(--teal); width: 18px; height: 18px; }
+    .save-status.unsaved { color: #943a26; }
+    .save-status.unsaved .icon { color: inherit; }
+    .header-divider { height: 21px; width: 1px; background: #cfd9d6; }
+    .help-button {
+      font-weight: 600;
+      min-height: 40px;
+      border-radius: 5px;
+    }
+    .help-button .icon { width: 19px; height: 19px; }
+    .help-button:hover { color: var(--signal); }
+
+    /* Trip overview */
+    .trip-summary {
+      position: relative;
+      isolation: isolate;
+      display: flex;
+      align-items: center;
+      min-height: clamp(178px, 17vw, 200px);
+      padding: 27px 36px;
+      background: #f9edd7;
+      border-radius: 19px;
+      overflow: hidden;
+    }
+
+    .scene {
+      position: absolute;
+      height: 100%;
+      width: auto;
+      max-width: none;
+      right: 0;
+      top: 0;
+      z-index: -3;
+      pointer-events: none;
+    }
+
+    .trip-summary::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      background: linear-gradient(90deg,
+        #faefd9 0%,
+        rgba(250,239,217,.99) 14%,
+        rgba(250,239,217,.93) 24%,
+        rgba(250,239,217,.65) 33%,
+        rgba(250,239,217,.18) 45%,
+        rgba(250,239,217,0) 56%);
+    }
+
+    .trip-summary::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border: 1px solid rgba(44,65,61,.075);
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .summary-copy {
+      position: relative;
+      max-width: 62%;
+      min-width: 0;
+    }
+
+    .summary-label {
+      font-weight: 650;
+      font-size: 14px;
+      line-height: 1.4;
+      color: #344f5b;
+    }
+
+    .summary-amount {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 12px;
+      margin: 4px 0 17px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #trip-total {
+      font-size: 56px;
+      font-weight: 600;
+      letter-spacing: -.055em;
+      line-height: 1.1;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+
+    .currency {
+      font-size: 15px;
+      font-weight: 600;
+      color: #48606a;
+      letter-spacing: .03em;
+    }
+
+    .trip-summary.large-total #trip-total { font-size: 42px; }
+    .trip-summary.long-total #trip-total { font-size: 31px; }
+    .trip-summary.long-total::before {
+      background: linear-gradient(90deg, #faefd9 0%, rgba(250,239,217,.96) 53%, transparent 83%);
+    }
+
+    .summary-meta {
+      display: flex;
+      align-items: center;
+      gap: 17px;
+      font-size: 14px;
+      line-height: 1.35;
+      font-weight: 500;
+    }
+
+    .summary-stat {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .summary-stat .icon { width: 18px; height: 18px; }
+    .meta-divider { width: 1px; height: 16px; background: #b8b9a9; flex: none; }
+
+    /* Cards */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(305px, 36fr) minmax(0, 64fr);
+      align-items: start;
+      gap: 24px;
+      margin-top: 24px;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: var(--gap);
+    }
+
+    .card {
+      min-width: 0;
+      padding: var(--card-pad);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 2px 4px rgba(31,58,77,.025), 0 1px 1px rgba(31,58,77,.018);
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font: 560 25px/1.22 var(--serif);
+      letter-spacing: -.75px;
+    }
+
+    .card-title .icon {
+      width: 24px;
+      height: 24px;
+      stroke-width: 1.75;
+    }
+
+    .card-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 18px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .empty-copy {
+      margin-top: 15px;
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    /* Forms */
+    .person-form, .expense-form { margin-top: 21px; }
+    .expense-form { display: grid; gap: 18px; }
+
+    .field, .field-row > * { min-width: 0; }
+
+    .field-label {
+      display: block;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+      margin-bottom: 7px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.9fr) minmax(150px, 1fr);
+      gap: 16px;
+    }
+
+    .person-input-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .control {
+      display: block;
+      width: 100%;
+      height: 46px;
+      min-width: 0;
+      border: 1px solid var(--field-line);
+      border-radius: 9px;
+      background: #fff;
+      padding: 0 14px;
+      font-size: 15px;
+      line-height: normal;
+      color: var(--ink);
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    .control::placeholder { color: #677782; opacity: 1; }
+    .control:hover { border-color: #8199a3; }
+    .control:focus {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+      border-color: var(--focus);
+    }
+
+    .control[aria-invalid="true"] { border-color: var(--signal); }
+
+    .amount-wrap, .select-wrap { position: relative; }
+    .amount-prefix {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      left: 14px;
+      color: #526773;
+      font-weight: 500;
+      pointer-events: none;
+    }
+
+    .amount-wrap input {
+      padding-left: 31px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .select-wrap select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 44px;
+      text-overflow: ellipsis;
+    }
+
+    .select-wrap select:invalid { color: #637581; }
+    .select-wrap option { color: var(--ink); }
+    .select-wrap .icon {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translateY(-50%);
+    }
+
+    .btn {
+      min-height: 46px;
+      padding: 0 19px;
+      border-radius: 9px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      background: var(--harbour);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      flex: none;
+      white-space: nowrap;
+      transition: background-color .15s, transform .15s;
+    }
+
+    .btn:hover { background: #102c3e; }
+    .btn:active { transform: translateY(1px); }
+    .btn .icon { height: 19px; width: 19px; stroke-width: 2.1; }
+    .btn-signal { background: var(--signal); }
+    .btn-signal:hover { background: var(--signal-hover); }
+    .expense-submit { width: 100%; min-height: 47px; margin-top: 4px; }
+    .person-hint { margin-top: 13px; }
+
+    .error {
+      margin-top: 7px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #a63520;
+      line-height: 1.45;
+    }
+
+    .split-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 7px;
+    }
+
+    .split-header .field-label { margin: 0; }
+
+    .text-button {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 20px;
+      color: var(--teal);
+      border-radius: 3px;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    .text-button:hover { color: var(--harbour); }
+    .split-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 22px;
+      align-items: center;
+    }
+
+    .split-choice {
+      display: inline-flex;
+      align-items: center;
+      min-height: 34px;
+      max-width: 100%;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    .split-choice input {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      flex: none;
+      accent-color: var(--harbour);
+    }
+
+    .split-choice:hover { color: var(--teal); }
+
+    /* People */
+    .people-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 18px;
+    }
+    .people-list:empty { display: none; }
+
+    .person {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 4px 12px 4px 4px;
+      border-radius: 20px;
+      background: #f1f5f4;
+      font-size: 14px;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    .avatar {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      flex: none;
+      border-radius: 50%;
+      color: var(--avatar-ink);
+      background: var(--avatar-bg);
+      font-size: 12px;
+      font-weight: 650;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .avatar::after { content: attr(data-initial); }
+    .tone-0 { --avatar-bg: #d5e8e6; --avatar-ink: #215b59; }
+    .tone-1 { --avatar-bg: #f7e1d5; --avatar-ink: #89402a; }
+    .tone-2 { --avatar-bg: #dce6f2; --avatar-ink: #345572; }
+    .tone-3 { --avatar-bg: #f3e9c7; --avatar-ink: #705319; }
+    .tone-4 { --avatar-bg: #e7e0ef; --avatar-ink: #604574; }
+    .tone-5 { --avatar-bg: #dfead6; --avatar-ink: #3c5c2b; }
+
+    /* Balances */
+    .balances-card .empty-copy { max-width: 32ch; }
+    .balance-list:not(:empty) { margin-top: 10px; }
+
+    .balance {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+      padding: 14px 0;
+      border-bottom: 1px solid #e5eae8;
+    }
+
+    .balance:last-child, .transfer:last-child, .expense:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .balance-person {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    .balance-person .avatar { width: 33px; height: 33px; font-size: 13px; }
+    .balance-value { text-align: right; min-width: 0; max-width: 57%; }
+    .money {
+      font-weight: 650;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -.02em;
+      overflow-wrap: anywhere;
+    }
+
+    .balance-value .money { display: block; line-height: 1.3; }
+    .positive .money { color: var(--teal); }
+    .balance-caption {
+      display: block;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Settling up */
+    .settle-card {
+      position: relative;
+      isolation: isolate;
+      background: #eaf2f0;
+      border-color: #d3e3df;
+      overflow: hidden;
+      padding-bottom: 38px;
+    }
+
+    .settle-card .empty-copy { color: #405e65; max-width: 32ch; }
+    .settle-waves {
+      position: absolute;
+      right: 0;
+      bottom: -2px;
+      width: 100%;
+      height: 44px;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .transfer-list:not(:empty) { margin-top: 10px; }
+    .transfer {
+      padding: 15px 0;
+      border-bottom: 1px solid #cedfdb;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .transfer-route { min-width: 0; }
+    .transfer-route strong { font-weight: 600; }
+    .transfer-route span { color: #47636a; font-size: 14px; }
+    .transfer .money { max-width: 47%; min-width: 0; }
+
+    /* Expense history */
+    .history-card { position: relative; }
+    .history-caption { font-size: 13px; color: var(--muted); }
+    .history-empty {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .history-empty .empty-copy { margin-top: 0; }
+    .empty-receipt {
+      flex: none;
+      width: 112px;
+      height: 70px;
+      margin: -17px 4px -5px 0;
+    }
+
+    .expense-list:not(:empty) { margin-top: 7px; }
+    .expense {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, auto) 34px;
+      align-items: start;
+      gap: 3px 15px;
+      padding: 18px 0;
+      border-bottom: 1px solid #e4eae7;
+    }
+
+    .expense-description {
+      min-width: 0;
+      font-size: 16px;
+      line-height: 1.45;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .expense .money { text-align: right; line-height: 1.45; }
+    .expense-detail {
+      grid-column: 1 / 3;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .expense-detail strong { color: #395362; font-weight: 550; }
+    .expense-dot { margin: 0 7px; color: #81929b; }
+
+    .delete-expense {
+      grid-column: 3;
+      grid-row: 1 / 3;
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      margin-top: -5px;
+      margin-right: -4px;
+      border-radius: 8px;
+      color: #627681;
+    }
+
+    .delete-expense .icon { width: 18px; height: 18px; }
+    .delete-expense:hover { color: var(--signal); background: #fdf0eb; }
+
+    /* Help */
+    dialog {
+      width: min(460px, calc(100% - 32px));
+      max-height: calc(100dvh - 40px);
+      padding: 28px;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 18px 80px rgba(19,44,60,.22);
+      background: white;
+    }
+
+    dialog::backdrop { background: rgba(15,37,48,.42); }
+    dialog .card-heading { flex-wrap: nowrap; }
+    .close-help {
+      display: grid;
+      place-items: center;
+      height: 36px;
+      width: 36px;
+      flex: none;
+      border-radius: 8px;
+    }
+    .close-help:hover { background: #eef3f2; }
+    .help-content { margin: 20px 0 24px; display: grid; gap: 15px; }
+    .help-content p { font-size: 15px; color: var(--muted); }
+    .help-content strong { color: var(--ink); font-weight: 600; }
+    .help-content .local-note { border-top: 1px solid var(--line); padding-top: 15px; font-size: 14px; }
+    dialog .btn { width: 100%; }
+
+    @media (max-width: 1000px) {
+      :root { --card-pad: 22px; --gap: 18px; }
+      main { width: calc(100% - 56px); }
+      .workspace { gap: 18px; margin-top: 20px; }
+      .trip-summary { padding-left: 29px; }
+      .scene { right: calc(24% - 240px); }
+      .card-title { font-size: 23px; }
+      .person-input-row .btn { padding-inline: 15px; }
+      .field-row { gap: 12px; }
+    }
+
+    @media (max-width: 790px) {
+      main { width: min(660px, calc(100% - 40px)); }
+      .masthead { min-height: 78px; }
+      .brand { font-size: 29px; gap: 8px; }
+      .brand-mark { width: 39px; height: 39px; }
+      .header-tools { gap: 16px; }
+      .save-status, .help-button { font-size: 13px; gap: 6px; }
+      .trip-summary { min-height: 174px; }
+      .scene { right: calc(23% - 235px); }
+      .trip-summary::before {
+        background: linear-gradient(90deg, #faefd9 0%, rgba(250,239,217,.96) 22%, rgba(250,239,217,.76) 36%, transparent 64%);
+      }
+      #trip-total { font-size: 50px; }
+      .workspace { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+      .stack { display: contents; }
+      .people-card { order: 1; }
+      .new-expense-card { order: 2; }
+      .history-card { order: 3; }
+      .balances-card { order: 4; }
+      .settle-card { order: 5; }
+      .balances-card .empty-copy, .settle-card .empty-copy { max-width: none; }
+      .control { font-size: 16px; }
+      .person-input-row .btn { padding-inline: 22px; }
+    }
+
+    @media (max-width: 580px) {
+      :root { --card-pad: 20px; }
+      main { width: calc(100% - 32px); padding-bottom: 26px; }
+      .masthead { min-height: 72px; gap: 10px; }
+      .brand { font-size: 27px; letter-spacing: -1px; }
+      .brand-mark { width: 37px; height: 37px; }
+      .header-tools { gap: 12px; }
+      .save-detail { display: none; }
+      .header-divider { height: 17px; }
+      .help-label { display: none; }
+      .help-button { justify-content: center; min-width: 32px; }
+      .help-button .icon { width: 21px; height: 21px; }
+      .trip-summary { min-height: 160px; border-radius: 15px; padding: 22px; }
+      .scene { right: calc(23% - 216px); }
+      .scene .sun-group { transform: translateX(30px); }
+      .scene .near-coast { transform: translateX(-20px); }
+      .trip-summary::before {
+        background: linear-gradient(90deg, #faefd9 0%, rgba(250,239,217,.98) 20%, rgba(250,239,217,.87) 36%, rgba(250,239,217,.30) 56%, transparent 70%);
+      }
+      .summary-copy { max-width: 79%; }
+      .summary-label { font-size: 13px; }
+      .summary-amount { margin: 5px 0 15px; gap: 0 8px; }
+      #trip-total { font-size: 44px; }
+      .trip-summary.large-total #trip-total { font-size: 33px; }
+      .trip-summary.long-total #trip-total { font-size: 25px; }
+      .trip-summary.large-total::before {
+        background: linear-gradient(90deg, #faefd9 0%, rgba(250,239,217,.96) 47%, transparent 87%);
+      }
+      .currency { font-size: 13px; }
+      .summary-meta { font-size: 13px; gap: 11px; }
+      .summary-stat { gap: 5px; }
+      .summary-stat .icon { width: 16px; height: 16px; }
+      .meta-divider { height: 14px; }
+      .workspace { margin-top: 16px; }
+      .card { border-radius: 14px; }
+      .card-title { font-size: 23px; gap: 9px; }
+      .card-title .icon { width: 22px; height: 22px; }
+      .person-form, .expense-form { margin-top: 18px; }
+      .field-row { grid-template-columns: minmax(0, 1fr) minmax(112px, 36%); }
+      .expense-form { gap: 16px; }
+      .field-label { font-size: 14px; }
+      .person-input-row .btn { padding-inline: 17px; }
+      .control { padding-inline: 12px; }
+      .amount-wrap input { padding-left: 27px; }
+      .amount-prefix { left: 12px; }
+      .empty-copy { font-size: 14px; }
+      .empty-receipt { width: 82px; height: 58px; margin: -12px 0 -5px; }
+      .expense { gap: 4px 9px; grid-template-columns: minmax(0, 1fr) minmax(0, auto) 30px; }
+      .expense-detail { font-size: 13px; }
+      .expense-description, .expense .money { font-size: 15px; }
+      .delete-expense { width: 32px; }
+      .settle-card { padding-bottom: 35px; }
+    }
+
+    @media (max-width: 390px) {
+      :root { --card-pad: 17px; }
+      .masthead { min-height: 68px; }
+      .brand { font-size: 25px; gap: 6px; }
+      .brand-mark { width: 34px; height: 34px; }
+      .header-tools { gap: 8px; }
+      .trip-summary { padding-inline: 18px; min-height: 156px; }
+      .scene { right: calc(22% - 211px); }
+      .scene .sun-group { transform: translateX(42px); }
+      .summary-meta { font-size: 12px; gap: 9px; }
+      .summary-stat { gap: 4px; }
+      .summary-stat .icon { width: 15px; height: 15px; }
+      #trip-total { font-size: 41px; }
+      .field-row { gap: 10px; }
+      .person-input-row { gap: 8px; }
+      .person-input-row .btn { padding-inline: 14px; }
+      .field-label { font-size: 13px; }
+      .control { padding-inline: 10px; }
+      .amount-wrap input { padding-left: 25px; }
+      .amount-prefix { left: 10px; }
+      .hint { font-size: 13px; }
+      .history-caption { font-size: 12px; }
+      .empty-receipt { width: 70px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+    }
+
+    @media (forced-colors: active) {
+      .card, .btn, .trip-summary { border: 1px solid CanvasText; }
+      .scene, .settle-waves { display: none; }
+      .btn { color: ButtonText; background: ButtonFace; }
+    }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-users" viewBox="0 0 24 24">
+        <circle cx="9" cy="7.5" r="3.5"/>
+        <path d="M2.5 20v-1.6a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20M16.5 4.4a3.5 3.5 0 0 1 0 6.2M18.4 13.9a5 5 0 0 1 3.1 4.6V20"/>
+      </symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24">
+        <path d="M5 3l2.3 1.5L9.6 3 12 4.5 14.4 3l2.3 1.5L19 3v18l-2.3-1.5-2.3 1.5-2.4-1.5L9.6 21l-2.3-1.5L5 21Z"/>
+        <path d="M8.5 9h7m-7 3.5h7m-7 3.5H12"/>
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14"/>
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="m8 12 2.7 2.7L16.5 9"/>
+      </symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 7.5v5.5m0 3.5h.01"/>
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.25"/>
+        <path d="M9.3 9.2a2.8 2.8 0 0 1 5.5.6c0 2.2-2.8 2.3-2.8 4M12 17h.01"/>
+      </symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24">
+        <path d="M12 3v17m-4 1h8M4 7l8-2 8 2M5 7 1.8 14h6.4L5 7Zm14 0-3.2 7h6.4L19 7Z"/>
+        <path d="M1.8 14a3.3 3.3 0 0 0 6.4 0m7.6 0a3.3 3.3 0 0 0 6.4 0"/>
+      </symbol>
+      <symbol id="i-transfer" viewBox="0 0 24 24">
+        <path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/>
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path d="M9 6h12M9 12h12M9 18h12M3.5 6h.5m-.5 6h.5m-.5 6h.5"/>
+        <path d="M3.5 6h.5m-.5 6h.5m-.5 6h.5" stroke-width="3"/>
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path d="m5.5 9 6.5 6 6.5-6"/>
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M3.5 6.5h17m-14.8 0 .9 13a1.5 1.5 0 0 0 1.5 1.4h7.8a1.5 1.5 0 0 0 1.5-1.4l.9-13M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6m-5 4v7m4-7v7"/>
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <main data-testid="app">
+    <header class="masthead">
+      <h1 class="brand">
+        <svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M23.5 2.5C20 12.2 12.3 21.5 4.5 29H23.5Z" fill="#1f3a4d"/>
+          <path d="M27 9c2.6 7.4 8.9 14 15.1 20H27Z" fill="#c2462b"/>
+          <path d="M3 32h42l-6.8 7.1c-4.6.9-7.7-2.5-12.3-2.5-4.4 0-7.7 3.3-12.4 2.8L8 38.1Z" fill="#1f3a4d"/>
+          <path d="M3 42c4.2-2.2 7.1 2 12.4 1.5 4.7-.4 6.1-3.1 10.6-3.1 4.9 0 7.3 3.1 11.6 3.1 3.1 0 5.1-1 7.4-2.1" stroke="#1f3a4d" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+        Even Keel
+      </h1>
+      <div class="header-tools">
+        <div class="save-status" id="save-status" role="status">
+          <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+          <span id="save-text">Saved<span class="save-detail"> on this device</span></span>
+        </div>
+        <span class="header-divider" aria-hidden="true"></span>
+        <button type="button" class="help-button" id="help-button" aria-label="How it works" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
+          <span class="help-label">How it works</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="trip-summary" id="trip-summary" aria-labelledby="summary-label">
+      <svg class="scene" viewBox="0 0 1120 200" width="1120" height="200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#bfd9df"/>
+            <stop offset=".32" stop-color="#dce4dc"/>
+            <stop offset=".58" stop-color="#fae6c5"/>
+            <stop offset="1" stop-color="#f2c39b"/>
+          </linearGradient>
+          <linearGradient id="water" x1="0" y1="0" x2=".05" y2="1">
+            <stop stop-color="#b1d0cb"/>
+            <stop offset=".43" stop-color="#86b7bb"/>
+            <stop offset="1" stop-color="#5e9da9"/>
+          </linearGradient>
+          <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ed8057"/>
+            <stop offset="1" stop-color="#f6b276"/>
+          </linearGradient>
+          <linearGradient id="light-water">
+            <stop stop-color="#ffe1a8" stop-opacity="0"/>
+            <stop offset=".5" stop-color="#ffd7a1" stop-opacity=".84"/>
+            <stop offset="1" stop-color="#ffe1a8" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="far-ridge">
+            <stop stop-color="#7ba4ad"/>
+            <stop offset=".48" stop-color="#a1b9ba"/>
+            <stop offset="1" stop-color="#779aa8"/>
+          </linearGradient>
+          <linearGradient id="mid-ridge" x1="0" y1="0" x2=".3" y2="1">
+            <stop stop-color="#608c99"/>
+            <stop offset="1" stop-color="#739ca4"/>
+          </linearGradient>
+          <linearGradient id="sail" x1="0" y1=".5" x2="1" y2=".5">
+            <stop stop-color="#fff5d8"/>
+            <stop offset=".8" stop-color="#fff9e9"/>
+            <stop offset="1" stop-color="#f6e1bb"/>
+          </linearGradient>
+          <linearGradient id="boat-reflection" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#fff3d3" stop-opacity=".8"/>
+            <stop offset="1" stop-color="#fff3d3" stop-opacity="0"/>
+          </linearGradient>
+          <filter id="paper-grain" x="0%" y="0%" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency=".63" numOctaves="3" seed="19" stitchTiles="stitch"/>
+            <feColorMatrix type="saturate" values="0"/>
+          </filter>
+          <path id="fir" d="M-1.4 0v-12l-16.6 2.6 5.5-4.3-8.5 1.1 5.2-4.1-2 .1 6.2-5.6-1.8.4 4.3-5.7-12.8 4.3 3.5-3.4-4.5.5 6.3-4.8-2.4-.1 7-6.2-1.3-.1 4.5-5.1-10.5 3.6 4.6-4.6-2.6.1 6.5-5.7-1.6.1 5-6.5-10.4 4 3.8-4.3-1.4-.1 6.1-6.5-1.7.2 4.2-5.7-7 2.7 3.3-4.9-1.2.3 4.9-6.7-1.8.4 2.9-5.2-3.2 1.4L-4-86l-.6-.4L0-100l2.8 11.6 2.1 4.6-1.5-.2 3.9 7-2.8-1.2 3.8 7.7-1.3-.4 4.8 6.9-6.3-2 4 5.6-1.4.2 6.5 6.7-2.1-.3 4.4 4.3-10.5-4.2 5.2 7.4-1.9-.5 7.3 6.8-3.2-.8 5.8 5-10.3-3.6 4.2 5.6-1.5-.1 6.6 6.7-2-.3 6 4.6-6.5-1.3 5.3 4-13.5-4.8 5.1 7.6-1.8-.4 7.1 6.6-3.2-.5 6.8 4.4-19-3.9V0Z"/>
+          <g id="grove">
+            <use href="#fir" transform="translate(0) scale(.34 .55)"/>
+            <use href="#fir" transform="translate(7) scale(.32 .73)"/>
+            <use href="#fir" transform="translate(15) scale(.38 .48)"/>
+            <use href="#fir" transform="translate(23) scale(.38 .84)"/>
+            <use href="#fir" transform="translate(32) scale(.4 .62)"/>
+            <use href="#fir" transform="translate(38) scale(.33 .72)"/>
+            <use href="#fir" transform="translate(46) scale(.5 1)"/>
+            <use href="#fir" transform="translate(55) scale(.34 .58)"/>
+            <use href="#fir" transform="translate(61) scale(.38 .74)"/>
+            <use href="#fir" transform="translate(72) scale(.5 .9)"/>
+            <use href="#fir" transform="translate(81) scale(.4 .64)"/>
+            <use href="#fir" transform="translate(89) scale(.37 .8)"/>
+            <use href="#fir" transform="translate(97) scale(.34 .52)"/>
+            <path d="M-5 0v-12L10-31l8 5 12-12 8 7 9-11 15 14 12-10L102-12V0Z"/>
+          </g>
+          <pattern id="ripples" width="184" height="37" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke-linecap="round">
+              <path d="M4 4h17m18 4h26m3 0h6m54-4h19M98 14h29m23 4h32M8 27h45m-19 4h26m54-2h13m26-2h11" stroke="#e4eee1" stroke-width="1.3" opacity=".61"/>
+              <path d="M27 16h25m22 5h32m27 2h16m-70 8h15m57-22h18M3 12h6" stroke="#467e91" stroke-width="1.1" opacity=".53"/>
+            </g>
+          </pattern>
+        </defs>
+
+        <path fill="url(#sky)" d="M0 0h1120v200H0z"/>
+        <g fill="#fff1d8" opacity=".7">
+          <path d="M311 36c32-2 46-4 62-6 11-1 22-2 37-1 10 1 21 3 30 4l37 2-33 2-52-1-32 2Z"/>
+          <path d="M473 49c22-2 51-7 75-5 12 1 18 3 25 4l44 3-61-1-27 2Z"/>
+          <path d="M580 72l58-7 28 2 32 3-15 1-49-1Z"/>
+          <path d="M755 34c22-1 39-4 50-4 16 0 24 3 42 3l24 2-51 1Z"/>
+          <path d="M914 20l52-5 28 2 27 2-24 2-34-1Z"/>
+          <path d="M1041 46c25-5 42-6 79-5v6l-44-2Z"/>
+        </g>
+
+        <g class="sun-group">
+          <circle cx="716" cy="67" r="37" fill="url(#sun)"/>
+          <path d="M676 73h30m37-10h23m-66 18h46" stroke="#fbd2a2" stroke-width="1.1" opacity=".55"/>
+        </g>
+        <g fill="none" stroke="#405d68" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M555 28q6-1 10 4 3-7 10-8" stroke-width="1.8"/>
+          <path d="M589 40q4-.8 7 2.5 3-5.5 8-5.8" stroke-width="1.6"/>
+          <path d="M611 22q3-.2 5.5 2.5 2.6-4.2 7.5-4.7" stroke-width="1.4"/>
+        </g>
+
+        <path fill="url(#far-ridge)" d="M0 123V76l178 8 79 5 75-18 31-6 21 6 26-11 17-3 20-13 9 1 12-8 15 8 10 10 11 4 23 14 10-3 17 12 20-10 9 3 16-10 12 5 19 13 9-3 24 12 39 11 16-5 13-1 23-10 10-1 22-12 16 1 10-7 13 3 11-7 14 2 19-12 11-2 15-11 9 1 7 7 13 5 9 9 17 3 16-7 14-19 11-4 8-9 19-2 13-12 18-1 8-5 30 7 18 6 12 9 14-3 12-7 18 6 18-1v94Z"/>
+        <g fill="#e5e4d3" opacity=".86">
+          <path d="m401 66 28-9 18-13 9 1 12-8 15 8 10 10 12 5 15 10-27-8-11-9-7 1-8-7-7 8-4-5-14 9-11 1-9 6 4-5Z"/>
+          <path d="m569 79 29-14 14 5 16 12-17-6-5 1-9-6-4 4-9 1Z"/>
+          <path d="m839 78 35-15 10-1 21-12 11-2 15-11 9 1 7 7 13 5 9 9-21-8-7 1-6-6-9 8-9 1-8 6-7-2-19 10-12-1Z"/>
+          <path d="m985 58 14-19 11-4 8-9 19-2 13-12 18-1 8-5 30 7 14 5v8l-20-7-7 3-11-8-9 4-8-1-13 10-10-1-12 8-11 1-6 6-7-1Z"/>
+        </g>
+        <g fill="#6b919f" opacity=".47">
+          <path d="m468 47 7 13 17 13-5 2 30 12-6 4-45-18-7 2-17-7 13-1Z"/>
+          <path d="m930 45-12 19 7-1-27 17 14-3-12 10-42 5 11-15 16-2 26-17Z"/>
+          <path d="m1068 16-12 8-9 12-9 6-8 13-10 3-4 8 20-5 22-20 18-9Z"/>
+        </g>
+
+        <path fill="url(#mid-ridge)" d="M145 122V89l101 6 52-14 24 1 18-8 29 5 13-4 22 7 17-3 31 8 27-4 19 7 22-4 18 7 15-3 22 7 17-1 16 6 25 5 23 8 22 5 41-4 33-10 29-2 15-8 18-3 12-5 24 4 19-8 17-2 21-11 18-4 13 2 15-6 12 3 19-11 23-5 16 2 26-12 17 3 23-12 34 13 20-2 18 7 24 3 22-4v73Z"/>
+        <path fill="#4c7e8c" d="M255 122V85l47 12 17-4 22 4 19-5 24 9 11-3 10 3 10-4 19 6 22-1 10 6 17-1 27 6 13-2 19 3 11-1 12 4 52 4 10 2Zm435 0 66-7 16-4 22-1 31-8 16 2 30-8 17 1 21-7 10-1 17-6 15 2 17-7 14-2 18-4 17 6 27-9 20-2 15-7 15 5 13-2 16 5 16 1 19-7 17-1 23-8 11 1v78Z"/>
+        <g fill="#3e717f" opacity=".93">
+          <use href="#grove" transform="translate(335 119) scale(.89 .33)"/>
+          <use href="#grove" transform="translate(406 121) scale(.72 .24)"/>
+          <use href="#grove" transform="translate(476 122) scale(.65 .18)"/>
+          <use href="#grove" transform="translate(535 123) scale(.52 .12)"/>
+          <use href="#grove" transform="translate(817 122) scale(.65 .17)"/>
+          <use href="#grove" transform="translate(878 122) scale(.8 .26)"/>
+          <use href="#grove" transform="translate(948 122) scale(.75 .32)"/>
+          <use href="#grove" transform="translate(1017 121) scale(1.1 .54)"/>
+        </g>
+
+        <path fill="url(#water)" d="M0 120h1120v80H0z"/>
+        <path d="M0 120h1120" stroke="#dce6ce" stroke-width="2"/>
+        <g class="sun-group">
+          <path d="M673 120h94l34 80H625Z" fill="url(#light-water)" opacity=".85"/>
+          <g fill="none" stroke-linecap="round">
+            <path d="M675 123h81m-65 3h49m-59 4h22m3 0h55m-85 4h56m-45 5h64m-53 5h30m12 1h17m-80 5h44m-35 5h69m-72 7h38m12 2h18m-68 4h64m-66 9h48m-25 6h50m-76 7h55" stroke="#ffe4b5" stroke-width="2.1"/>
+            <path d="M696 127h32m-42 10h53m-45 9h25m-7 6h33m-55 8h24m-14 13h40m-47 12h27m-19 12h52" stroke="#fff4d5" stroke-width="1.6"/>
+          </g>
+        </g>
+        <path fill="url(#ripples)" d="M0 122h1120v78H0z"/>
+        <g fill="none" stroke-linecap="round">
+          <path d="M301 139h139m-87 7h119m-1-11h45m24-7h80m-23 10h31m-113 19h61m-44 4h79m-38 11h60m-16 3h57m-167 7h30m66 10h76m191-65h34m23-3h111m-117 10h33m29 7h53m-92 11h46m-72 29h88m-58 8h51" stroke="#d2e5d8" stroke-width="1.65" opacity=".8"/>
+          <path d="M390 149h76m-7 4h59m-93 14h111m-10 19h48m29-32h48m119 22h37m-32 12h22m151-38h120m-94 9h82m-113 12h45m27 13h71m-126 12h57" stroke="#3d7c8e" stroke-width="1.8" opacity=".72"/>
+        </g>
+
+        <g fill="#376775">
+          <path d="M199 135v-23l125-11 24 4 37-1 20 6 12 1 13 5 22-1 28 6 14 1 14 4 44 4-1 3-106 1Z"/>
+          <use href="#grove" transform="translate(341 128) scale(.75 .47)"/>
+          <use href="#grove" transform="translate(404 129) scale(.6 .29)"/>
+          <use href="#grove" transform="translate(452 131) scale(.57 .18)"/>
+          <use href="#grove" transform="translate(493 131) scale(.42 .1)"/>
+          <path d="M897 129l28-4 17-4 24-2 32-11 17 2 20-8 30 2 55-10v45l-75-4-43-3-39 1-59-1Z"/>
+          <use href="#grove" transform="translate(915 129) scale(.59 .19)"/>
+          <use href="#grove" transform="translate(967 130) scale(.77 .31)"/>
+          <use href="#grove" transform="translate(1033 130) scale(.95 .42)"/>
+        </g>
+        <g fill="#376c78" opacity=".48">
+          <path d="M309 134h202l-15 3-59 1 20 3-92 3-56-4Z"/>
+          <path d="m926 133 116 1 78 4v9l-89-3 15-3-80-1 29-3Z"/>
+        </g>
+
+        <g class="near-coast">
+          <path d="M938 152l21-9 17-3 12-6 27-3 6-8 18-1 15-8 16 1 13-7 23 1 14-5 41 20v46l-75-6-21-5-37 1-12-5-58 1Z" fill="#2b5262"/>
+          <g fill="#2e5968">
+            <use href="#grove" transform="translate(957 147) scale(.68 .36)"/>
+            <use href="#grove" transform="translate(1013 139) scale(.76 .65)"/>
+            <use href="#grove" transform="translate(1075 133) scale(.8 .83)"/>
+            <use href="#fir" transform="translate(1040 138) scale(.52 .83)"/>
+            <use href="#fir" transform="translate(1085 134) scale(.61 1.04)"/>
+          </g>
+          <path d="m947 151 30-11 12-1 20-6 20 1 17-9 21-3 30 5 23-5 23 10v32l-24 2-57-5-21-4-42-1-21-4Z" fill="#778b80"/>
+          <path d="m958 150 19-9 12-1 16-5-4 5-19 3 6 1-15 5Zm53-10 18-5 17-9 19-2-9 7-16 1-12 7Zm48 4 17-9 19 3-16 1-4 5Z" fill="#d0bd98"/>
+          <path d="m945 153 23-6 20-2-7 6 17-4 16 2 9-5 22 2 19-8 20 2 29-9 30-9v48l-59-7-21 1-24-5-39-2-11-3-39 1Z" fill="#244956"/>
+          <path d="m972 149 19-2-7 5h-15Zm41-1 12-3 14 2-17 4Zm31 3 12-4 13 2 11-3-4 6-21 1Z" fill="#9f9d83"/>
+          <g fill="#1e4453">
+            <use href="#fir" transform="translate(988 143) scale(.45 .53)"/>
+            <use href="#fir" transform="translate(1005 141) scale(.43 .65)"/>
+            <use href="#fir" transform="translate(1021 144) scale(.47 .49)"/>
+            <use href="#fir" transform="translate(1058 145) scale(.7 .97)"/>
+            <use href="#fir" transform="translate(1073 145) scale(.59 .74)"/>
+            <use href="#fir" transform="translate(1100 145) scale(.76 1.21)"/>
+            <use href="#fir" transform="translate(1119 145) scale(.71 .93)"/>
+            <use href="#fir" transform="translate(1135 144) scale(.8 1.42)"/>
+          </g>
+          <path d="M940 154h39l10 3h43l26 4 13 4 48 1 21 4v8l-54-5-27-1 15-3-44-3-17-4-36-1 7-2-39-2Z" fill="#316678" opacity=".73"/>
+          <path d="M952 156h23m17 4h17m36 5h38m-20 4h30m-18 4h24m-91-10h24" stroke="#b1d1ca" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="m1060 182 15-4 21 2 15-7 12 2 22-2v27h-94l13-4-12-4-22-1 4-5Z" fill="#285363" opacity=".78"/>
+          <path d="M1018 192h51m16-7h42m-83 9h23" fill="none" stroke="#85b5b7" stroke-width="1.4" stroke-linecap="round"/>
+        </g>
+
+        <!-- A small sloop on the water -->
+        <g>
+          <path fill="url(#boat-reflection)" d="M808 156h77l-14 5 8 3-19 3 9 4-14 3 13 3-18 5 9 5-14 13-8-4 2-6-9-4 3-3-17-4 11-6-16-3 8-4-18-4Z"/>
+          <g fill="none" stroke-linecap="round">
+            <path d="M797 158h93m-78 4h46m-30 6h48m-58 6h30m2 5h18m-34 6h23" stroke="#e9e9ce" stroke-width="2.3"/>
+            <path d="M805 156h80m-72 4h24m17 0h24m-59 5h39m-39 5h22m15 3h16m-47 7h34m-19 7h21m-32 6h13" stroke="#447d8c" stroke-width="1.8"/>
+            <path d="M795 154h-23m24 3h-13m105-3h25m-22 3h34m-9 3h16" stroke="#e6f0dc" stroke-width="1.6"/>
+          </g>
+          <path d="M847 28v116" stroke="#263f4e" stroke-width="2.1"/>
+          <path d="M847 31 798 138m49-103 48 105" fill="none" stroke="#4a5a5c" stroke-width=".85"/>
+          <path d="M846 29c-6-1-10-3-18-2l-8 4 10 .5 7 2.5 9 .7Z" fill="#c54c31"/>
+          <path d="M843.5 39c-8 36-25 68-48 89 15 2 33 3 47.8 2.5Z" fill="url(#sail)" stroke="#f7edd4" stroke-width="1"/>
+          <path d="M843.5 39c-3 23-9 45-18 61-8 15-16 23-30 28 25-30 39-54 48-89Z" fill="#f9e9c5" opacity=".83"/>
+          <path d="M842 68c-9 30-20 46-31 58m31-34c-5 15-10 26-17 37" stroke="#e1caa5" stroke-width=".8" fill="none"/>
+          <path d="M850 48c15 24 29 56 39 83-14-4-25-7-38-5Z" fill="#fff7e6"/>
+          <path d="M850 48c10 20 16 39 18 57l3 22 18 4c-11-30-25-60-39-83Z" fill="#f5e5c9"/>
+          <path d="M850 49v76" fill="none" stroke="#dfcda7" stroke-width=".8"/>
+          <path d="m794 130 49 2.8m6-6.1 41 6.5" stroke="#263f4e" stroke-width="1.7" stroke-linecap="round"/>
+          <path d="m813 141 3-6h20l4 6m14 0 3-5h12l5 5" fill="#fff0d4" stroke="#314d59" stroke-width="1.1"/>
+          <path d="M818 136.6h7v2h-7zm10 0h6v2h-6zm30 1h9v2h-9z" fill="#406372"/>
+          <path d="M795 139q46 5 102-.5l-12.5 12.3c-14.6 3.2-55.5 3-75.5-.4Z" fill="#1f3a4d"/>
+          <path d="M796 139c36 4 68 3.4 101-.5l-3.3 3.7c-36 4-65 4.7-94.2.2Z" fill="#c65036"/>
+          <path d="M810 150c23 1.8 52 2.1 75-.2l-2 2c-21 2.7-48 2.9-69 .3Z" fill="#f6e6c5"/>
+          <path d="M786 153q11-2 22 0m66 1q13-2 30-1" fill="none" stroke="#f9f2d8" stroke-width="1.7" stroke-linecap="round"/>
+        </g>
+        <rect width="1120" height="200" filter="url(#paper-grain)" opacity=".22" style="mix-blend-mode:soft-light"/>
+      </svg>
+
+      <div class="summary-copy">
+        <h2 class="summary-label" id="summary-label">Total spent</h2>
+        <div class="summary-amount">
+          <span id="trip-total">$0.00</span>
+          <span class="currency">CAD</span>
+        </div>
+        <div class="summary-meta">
+          <span class="summary-stat">
+            <svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>
+            <span id="people-count">0 people</span>
+          </span>
+          <span class="meta-divider" aria-hidden="true"></span>
+          <span class="summary-stat">
+            <svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>
+            <span id="expense-count">0 expenses</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <div class="stack">
+        <section class="card people-card" aria-labelledby="people-heading">
+          <h2 class="card-title" id="people-heading">
+            <svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>
+            People
+          </h2>
+          <form class="person-form" id="person-form" novalidate>
+            <div class="field">
+              <label class="field-label" for="person-name">Name</label>
+              <div class="person-input-row">
+                <input class="control" id="person-name" data-testid="person-name" name="person" type="text" placeholder="e.g. Jamie" autocomplete="off" autocapitalize="words" required>
+                <button class="btn" data-testid="add-person" type="submit" aria-label="Add person">
+                  <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+                  Add
+                </button>
+              </div>
+              <p class="error" id="person-error" role="alert" hidden></p>
+            </div>
+          </form>
+          <p class="hint person-hint" id="people-empty">Add everyone on the trip, including you.</p>
+          <ul class="people-list" id="people-list" aria-label="People on the trip"></ul>
+        </section>
+
+        <section class="card balances-card" aria-labelledby="balances-heading">
+          <h2 class="card-title" id="balances-heading">
+            <svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg>
+            Balances
+          </h2>
+          <p class="empty-copy" id="balances-empty">You’ll see what each person owes or is owed as you add people and expenses.</p>
+          <ul class="balance-list" id="balance-list" aria-label="Individual balances"></ul>
+        </section>
+
+        <section class="card settle-card" aria-labelledby="settle-heading">
+          <h2 class="card-title" id="settle-heading">
+            <svg class="icon" aria-hidden="true"><use href="#i-transfer"/></svg>
+            Settle up
+          </h2>
+          <p class="empty-copy" id="settle-empty">Once there are expenses, you’ll see who pays whom to make things even.</p>
+          <ol class="transfer-list" id="transfer-list" aria-label="Payments to settle up"></ol>
+          <svg class="settle-waves" viewBox="0 0 390 44" preserveAspectRatio="none" fill="none" aria-hidden="true">
+            <path d="M0 44V37c45-3 61-19 110-12s69 17 112 10S291 9 330 13s43 9 60 4v27Z" fill="#dcebe7"/>
+            <path d="M0 37c45-3 61-19 110-12s69 17 112 10S291 9 330 13s43 9 60 4" stroke="#c8dfda" stroke-width="1.2"/>
+            <path d="M0 44v-2c52-3 74-11 117-6s67 10 105 6 80-21 112-21 39 6 56 4v19Z" fill="#d0e5e1"/>
+            <path d="M185 44c42-2 80-7 119-12s59-1 86-2" stroke="#bad7d2" stroke-width="1.2"/>
+          </svg>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card new-expense-card" aria-labelledby="new-expense-heading">
+          <h2 class="card-title" id="new-expense-heading">
+            <svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>
+            New expense
+          </h2>
+          <form class="expense-form" id="expense-form" novalidate>
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="expense-desc">Description</label>
+                <input class="control" id="expense-desc" data-testid="expense-desc" name="description" type="text" placeholder="e.g. Groceries" autocomplete="off" required>
+                <p class="error" id="desc-error" role="alert" hidden></p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="expense-amount">Amount (CAD)</label>
+                <div class="amount-wrap">
+                  <span class="amount-prefix" aria-hidden="true">$</span>
+                  <input class="control" id="expense-amount" data-testid="expense-amount" name="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+                </div>
+                <p class="error" id="amount-error" role="alert" hidden></p>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="expense-payer">Paid by</label>
+              <div class="select-wrap">
+                <select class="control" id="expense-payer" data-testid="expense-payer" name="payer" required>
+                  <option value="">Select a person</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+              </div>
+              <p class="error" id="payer-error" role="alert" hidden></p>
+            </div>
+
+            <div class="field" role="group" aria-labelledby="split-label">
+              <div class="split-header">
+                <span class="field-label" id="split-label">Split between</span>
+                <button type="button" id="toggle-split" class="text-button" hidden>Clear all</button>
+              </div>
+              <div class="split-options" id="expense-split" data-testid="expense-split">
+                <span class="hint" id="split-empty">Add people to choose who shares this expense.</span>
+              </div>
+              <p class="error" id="split-error" role="alert" hidden></p>
+            </div>
+
+            <button class="btn btn-signal expense-submit" type="submit" data-testid="add-expense">
+              <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+              Add expense
+            </button>
+          </form>
+        </section>
+
+        <section class="card history-card" aria-labelledby="expenses-heading">
+          <div class="card-heading">
+            <h2 class="card-title" id="expenses-heading" tabindex="-1">
+              <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
+              Expenses
+            </h2>
+            <span class="history-caption" id="history-caption" hidden>Newest first</span>
+          </div>
+          <div class="history-empty" id="history-empty">
+            <p class="empty-copy">No expenses yet. Add your first one above.</p>
+            <svg class="empty-receipt" viewBox="0 0 116 72" fill="none" aria-hidden="true">
+              <circle cx="74" cy="32" r="24" fill="#f9edda"/>
+              <path d="M14 50h87m-79 6h75m-58 6h40" stroke="#c5deda" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M29 46h-9m12-5h-6m64 2h12m-5-5h9" stroke="#9cc4c2" stroke-width="1.5" stroke-linecap="round"/>
+              <g transform="rotate(-12 57 35)">
+                <path d="m40 13 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3v42l-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3Z" fill="#fffdf7" stroke="#7898a1" stroke-width="1.7" stroke-linejoin="round"/>
+                <path d="M47 24h18M47 30h18M47 36h10" stroke="#9cb2b4" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M47 43h12" stroke="#d87c59" stroke-width="2" stroke-linecap="round"/>
+              </g>
+              <path d="M23 58c8-4 14 4 22 0s14 4 22 0 14 4 22 0" stroke="#7da8ab" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <ul class="expense-list" id="expense-list" aria-label="Expenses, newest first"></ul>
+        </section>
+      </div>
+    </div>
+    <p class="sr-only" role="status" aria-live="polite" id="announcement"></p>
+  </main>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="card-heading">
+      <h2 class="card-title" id="help-title">How it works</h2>
+      <button type="button" id="close-help" class="close-help" aria-label="Close help">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="help-content">
+      <p><strong>Start with your group.</strong> Add each person once, including yourself. Use different names for friends who share a first name.</p>
+      <p><strong>Log what you spend.</strong> Choose who paid and who shares each expense. Everyone is selected by default. The payer doesn’t have to be part of the split.</p>
+      <p><strong>Every cent counts.</strong> Shares are equal. If a few cents are left over, they go one each to the selected people in the order they joined the trip.</p>
+      <p><strong>Read your balance.</strong> It’s what you paid minus your share. A positive balance means you’re owed money. A negative balance means you owe money.</p>
+      <p><strong>Settle up.</strong> Follow the suggested payments to bring everyone back to zero. If an expense is wrong, remove it and add the corrected one.</p>
+      <p class="local-note">Your trip is saved in this browser on this device. Clearing your browser’s site data will remove it.</p>
+    </div>
+    <button class="btn" type="button" id="help-done">Got it</button>
+  </dialog>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = id => document.getElementById(id);
+      const storageKey = 'even-keel.trip.v1';
+      const cad = new Intl.NumberFormat('en-CA', {
+        style: 'currency',
+        currency: 'CAD'
+      });
+      const nameList = new Intl.ListFormat('en-CA', {
+        style: 'long',
+        type: 'conjunction'
+      });
+
+      const personForm = $('person-form');
+      const personName = $('person-name');
+      const expenseForm = $('expense-form');
+      const description = $('expense-desc');
+      const amount = $('expense-amount');
+      const payer = $('expense-payer');
+      const splitOptions = $('expense-split');
+      const toggleSplit = $('toggle-split');
+      const expenseList = $('expense-list');
+      const peopleList = $('people-list');
+      const balanceList = $('balance-list');
+      const transferList = $('transfer-list');
+
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function icon(id) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        const use = document.createElementNS(ns, 'use');
+        svg.setAttribute('class', 'icon');
+        svg.setAttribute('aria-hidden', 'true');
+        use.setAttribute('href', '#' + id);
+        svg.append(use);
+        return svg;
+      }
+
+      function announce(message) {
+        $('announcement').textContent = message;
+      }
+
+      function nameKey(name) {
+        return name.normalize('NFC').toLowerCase();
+      }
+
+      // Keep the integer part and the two cent digits exact, even for large totals.
+      function money(cents) {
+        const absolute = cents < 0n ? -cents : cents;
+        const fraction = (absolute % 100n).toString().padStart(2, '0');
+        return cad.formatToParts(absolute / 100n)
+          .map(part => part.type === 'fraction' ? fraction : part.value)
+          .join('');
+      }
+
+      function parseCents(raw) {
+        if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw)) return null;
+        const [whole, fraction = ''] = raw.split('.');
+        return BigInt(whole || '0') * 100n + BigInt(fraction.padEnd(2, '0'));
+      }
+
+      function setSaved(saved) {
+        const status = $('save-status');
+        status.classList.toggle('unsaved', !saved);
+        status.querySelector('use').setAttribute('href', saved ? '#i-check' : '#i-warning');
+        const text = $('save-text');
+        text.replaceChildren(
+          document.createTextNode(saved ? 'Saved' : 'Not saved'),
+          element('span', 'save-detail', ' on this device')
+        );
+        status.title = saved
+          ? 'Your trip is stored in this browser.'
+          : 'Browser storage is unavailable. Your changes may be lost when you leave this page.';
+      }
+
+      function validTrip(value) {
+        if (!value || !Array.isArray(value.people) || !Array.isArray(value.expenses)) {
+          return false;
+        }
+        const keys = new Set();
+        for (const name of value.people) {
+          if (typeof name !== 'string' || !name.trim() || name.trim() !== name) return false;
+          const key = nameKey(name);
+          if (keys.has(key)) return false;
+          keys.add(key);
+        }
+        const names = new Set(value.people);
+        return value.expenses.every(expense =>
+          expense &&
+          typeof expense.description === 'string' &&
+          expense.description.trim().length > 0 &&
+          typeof expense.cents === 'string' &&
+          /^[1-9]\d*$/.test(expense.cents) &&
+          names.has(expense.payer) &&
+          Array.isArray(expense.split) &&
+          expense.split.length > 0 &&
+          new Set(expense.split).size === expense.split.length &&
+          expense.split.every(name => names.has(name))
+        );
+      }
+
+      function loadTrip() {
+        try {
+          const saved = localStorage.getItem(storageKey);
+          if (saved !== null) {
+            const parsed = JSON.parse(saved);
+            if (!validTrip(parsed)) throw new Error('Invalid trip');
+            return parsed;
+          }
+        } catch {
+          setSaved(false);
+        }
+        return { people: [], expenses: [] };
+      }
+
+      const trip = loadTrip();
+
+      function saveTrip() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(trip));
+          setSaved(true);
+        } catch {
+          setSaved(false);
+        }
+      }
+
+      function clearError(field) {
+        const error = field.querySelector('.error');
+        if (!error) return;
+        error.hidden = true;
+        error.textContent = '';
+        delete error.dataset.testid;
+        field.querySelectorAll('[aria-invalid="true"]').forEach(control => {
+          control.removeAttribute('aria-invalid');
+          control.removeAttribute('aria-describedby');
+        });
+      }
+
+      function clearFormErrors(form) {
+        form.querySelectorAll('.field').forEach(clearError);
+      }
+
+      function showError(control, message) {
+        const field = control.closest('.field');
+        const error = field.querySelector('.error');
+        error.dataset.testid = 'form-error';
+        error.hidden = false;
+        error.textContent = message;
+        control.setAttribute('aria-invalid', 'true');
+        control.setAttribute('aria-describedby', error.id);
+        control.focus();
+      }
+
+      function clearEditedField(event) {
+        const field = event.target.closest('.field');
+        if (field) clearError(field);
+      }
+
+      for (const form of [personForm, expenseForm]) {
+        form.addEventListener('input', clearEditedField);
+        form.addEventListener('change', clearEditedField);
+      }
+
+      function avatar(name, index) {
+        const node = element('span', 'avatar tone-' + (index % 6));
+        node.setAttribute('aria-hidden', 'true');
+        node.dataset.initial = Array.from(name)[0] || '';
+        return node;
+      }
+
+      function splitInputs() {
+        return Array.from(splitOptions.querySelectorAll('input[type="checkbox"]'));
+      }
+
+      function updateSplitToggle() {
+        const boxes = splitInputs();
+        toggleSplit.hidden = boxes.length < 2;
+        toggleSplit.textContent = boxes.every(box => box.checked) ? 'Clear all' : 'Select all';
+      }
+
+      function addPersonToPage(name, index) {
+        const item = element('li', 'person');
+        item.dataset.testid = 'person';
+        item.append(avatar(name, index), element('span', '', name));
+        peopleList.append(item);
+
+        payer.add(new Option(name, name));
+
+        const choice = element('label', 'split-choice');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.name = 'split';
+        box.value = name;
+        box.defaultChecked = true;
+        box.checked = true;
+        choice.append(box, element('span', '', name));
+        splitOptions.append(choice);
+
+        $('people-empty').hidden = true;
+        $('split-empty').hidden = true;
+      }
+
+      function renderSummary(total) {
+        const people = trip.people.length;
+        const expenses = trip.expenses.length;
+        const formatted = money(total);
+        $('trip-total').textContent = formatted;
+        $('people-count').textContent = people + (people === 1 ? ' person' : ' people');
+        $('expense-count').textContent = expenses + (expenses === 1 ? ' expense' : ' expenses');
+        $('trip-summary').classList.toggle('large-total', formatted.length > 9);
+        $('trip-summary').classList.toggle('long-total', formatted.length > 14);
+      }
+
+      // A remainder cent goes to each of the earliest selected trip members.
+      function calculateBalances() {
+        const balances = new Map(trip.people.map(name => [name, 0n]));
+        let total = 0n;
+
+        for (const expense of trip.expenses) {
+          const cents = BigInt(expense.cents);
+          total += cents;
+          balances.set(expense.payer, balances.get(expense.payer) + cents);
+
+          const selected = new Set(expense.split);
+          const count = BigInt(selected.size);
+          const equalShare = cents / count;
+          let remainder = cents % count;
+
+          for (const name of trip.people) {
+            if (!selected.has(name)) continue;
+            const extra = remainder > 0n ? 1n : 0n;
+            balances.set(name, balances.get(name) - equalShare - extra);
+            remainder -= extra;
+          }
+        }
+        return { balances, total };
+      }
+
+      function renderBalances(balances) {
+        balanceList.replaceChildren();
+        $('balances-empty').hidden = trip.people.length > 0;
+        const fragment = document.createDocumentFragment();
+
+        trip.people.forEach((name, index) => {
+          const cents = balances.get(name);
+          const state = cents > 0n ? 'positive' : cents < 0n ? 'negative' : 'even';
+          const row = element('li', 'balance ' + state);
+          row.dataset.testid = 'balance';
+          row.dataset.person = name;
+          row.dataset.cents = cents.toString();
+
+          const person = element('span', 'balance-person');
+          person.append(avatar(name, index), element('span', '', name));
+
+          const value = element('span', 'balance-value');
+          const sign = cents > 0n ? '+' : cents < 0n ? '−' : '';
+          const caption = cents > 0n ? 'Is owed' : cents < 0n ? 'Owes' : 'Even';
+          value.append(
+            element('span', 'money', sign + money(cents)),
+            element('span', 'balance-caption', caption)
+          );
+          row.append(person, value);
+          fragment.append(row);
+        });
+
+        balanceList.append(fragment);
+      }
+
+      // Each transfer clears at least one balance; the final one clears two.
+      function settlement(balances) {
+        const debtors = [];
+        const creditors = [];
+        const transfers = [];
+
+        for (const [name, cents] of balances) {
+          if (cents < 0n) debtors.push({ name, left: -cents });
+          if (cents > 0n) creditors.push({ name, left: cents });
+        }
+
+        const largestFirst = (a, b) =>
+          a.left === b.left ? 0 : a.left > b.left ? -1 : 1;
+        debtors.sort(largestFirst);
+        creditors.sort(largestFirst);
+
+        let i = 0;
+        let j = 0;
+        while (i < debtors.length && j < creditors.length) {
+          const debtor = debtors[i];
+          const creditor = creditors[j];
+          const cents = debtor.left < creditor.left ? debtor.left : creditor.left;
+          transfers.push({ from: debtor.name, to: creditor.name, cents });
+          debtor.left -= cents;
+          creditor.left -= cents;
+          if (debtor.left === 0n) i++;
+          if (creditor.left === 0n) j++;
+        }
+        return transfers;
+      }
+
+      function renderSettlement(balances) {
+        const transfers = settlement(balances);
+        const empty = $('settle-empty');
+        empty.hidden = transfers.length > 0;
+        if (!transfers.length) {
+          empty.textContent = trip.expenses.length
+            ? 'You’re all even. No payments needed.'
+            : 'Once there are expenses, you’ll see who pays whom to make things even.';
+        }
+
+        const fragment = document.createDocumentFragment();
+        for (const transfer of transfers) {
+          const row = element('li', 'transfer');
+          row.dataset.testid = 'transfer';
+          row.dataset.from = transfer.from;
+          row.dataset.to = transfer.to;
+          row.dataset.cents = transfer.cents.toString();
+
+          const route = element('span', 'transfer-route');
+          route.append(
+            element('strong', '', transfer.from),
+            element('span', '', ' pays '),
+            element('strong', '', transfer.to)
+          );
+          row.append(route, element('span', 'money', money(transfer.cents)));
+          fragment.append(row);
+        }
+        transferList.replaceChildren(fragment);
+      }
+
+      function renderExpenses() {
+        $('history-empty').hidden = trip.expenses.length > 0;
+        $('history-caption').hidden = trip.expenses.length < 2;
+        const fragment = document.createDocumentFragment();
+
+        trip.expenses.forEach((expense, index) => {
+          const row = element('li', 'expense');
+          row.dataset.testid = 'expense';
+
+          const title = element('h3', 'expense-description', expense.description);
+          const cost = element('span', 'money', money(BigInt(expense.cents)));
+          const detail = element('p', 'expense-detail');
+          const dot = element('span', 'expense-dot', '·');
+          dot.setAttribute('aria-hidden', 'true');
+
+          detail.append(
+            document.createTextNode('Paid by '),
+            element('strong', '', expense.payer),
+            dot,
+            document.createTextNode('Split between '),
+            element('span', '', nameList.format(expense.split))
+          );
+
+          const remove = element('button', 'delete-expense');
+          remove.type = 'button';
+          remove.dataset.testid = 'delete-expense';
+          remove.setAttribute('aria-label', 'Remove expense: ' + expense.description);
+          remove.title = 'Remove expense';
+          remove.append(icon('i-trash'));
+          remove.addEventListener('click', () => {
+            trip.expenses.splice(index, 1);
+            saveTrip();
+            renderTrip();
+            const remaining = expenseList.querySelectorAll('.delete-expense');
+            const next = remaining[Math.min(index, remaining.length - 1)];
+            (next || $('expenses-heading')).focus();
+            announce(expense.description + ' removed. Balances updated.');
+          });
+
+          row.append(title, cost, detail, remove);
+          fragment.append(row);
+        });
+
+        expenseList.replaceChildren(fragment);
+      }
+
+      function renderTrip() {
+        const { balances, total } = calculateBalances();
+        renderSummary(total);
+        renderBalances(balances);
+        renderSettlement(balances);
+        renderExpenses();
+      }
+
+      personForm.addEventListener('submit', event => {
+        event.preventDefault();
+        clearFormErrors(personForm);
+        const name = personName.value.trim();
+
+        if (!name) {
+          showError(personName, 'Enter a name to add someone to the trip.');
+          return;
+        }
+
+        if (trip.people.some(other => nameKey(other) === nameKey(name))) {
+          showError(personName, 'That name is already on the trip. Try a different name.');
+          return;
+        }
+
+        trip.people.push(name);
+        addPersonToPage(name, trip.people.length - 1);
+        updateSplitToggle();
+        clearError(payer.closest('.field'));
+        clearError(splitOptions.closest('.field'));
+        saveTrip();
+        renderTrip();
+        personForm.reset();
+        personName.focus();
+        announce(name + ' added to the trip.');
+      });
+
+      splitOptions.addEventListener('change', updateSplitToggle);
+
+      toggleSplit.addEventListener('click', () => {
+        const boxes = splitInputs();
+        const shouldSelect = !boxes.every(box => box.checked);
+        boxes.forEach(box => { box.checked = shouldSelect; });
+        clearError(splitOptions.closest('.field'));
+        updateSplitToggle();
+      });
+
+      expenseForm.addEventListener('submit', event => {
+        event.preventDefault();
+        clearFormErrors(expenseForm);
+        const text = description.value.trim();
+        const rawAmount = amount.value.trim();
+        const paidBy = payer.value;
+        const boxes = splitInputs();
+        const split = boxes.filter(box => box.checked).map(box => box.value);
+
+        if (!text) {
+          showError(description, 'Enter a description for this expense.');
+          return;
+        }
+
+        if (!rawAmount) {
+          showError(amount, 'Enter an amount in Canadian dollars.');
+          return;
+        }
+
+        const cents = parseCents(rawAmount);
+        if (cents === null) {
+          if (/^-\d*(?:\.\d*)?$/.test(rawAmount)) {
+            showError(amount, 'Enter an amount greater than $0.00.');
+          } else if (/^\d*\.\d{3,}$/.test(rawAmount)) {
+            showError(amount, 'Use no more than 2 decimal places.');
+          } else {
+            showError(amount, 'Enter a valid amount, such as 12.50.');
+          }
+          return;
+        }
+
+        if (cents <= 0n) {
+          showError(amount, 'Enter an amount greater than $0.00.');
+          return;
+        }
+
+        if (!trip.people.length) {
+          showError(payer, 'Add a person to the trip before logging an expense.');
+          return;
+        }
+
+        if (!trip.people.includes(paidBy)) {
+          showError(payer, 'Choose who paid for this expense.');
+          return;
+        }
+
+        if (!split.length) {
+          showError(boxes[0], 'Select at least one person to share this expense.');
+          return;
+        }
+
+        trip.expenses.unshift({
+          description: text,
+          cents: cents.toString(),
+          payer: paidBy,
+          split
+        });
+
+        saveTrip();
+        renderTrip();
+        expenseForm.reset();
+        payer.value = '';
+        boxes.forEach(box => { box.checked = true; });
+        updateSplitToggle();
+        announce(text + ' added for ' + money(cents) + '. Balances updated.');
+      });
+
+      const help = $('help-dialog');
+      $('help-button').addEventListener('click', () => help.showModal());
+      $('close-help').addEventListener('click', () => help.close());
+      $('help-done').addEventListener('click', () => help.close());
+      help.addEventListener('click', event => {
+        if (event.target !== help) return;
+        const rect = help.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) {
+          help.close();
+        }
+      });
+
+      trip.people.forEach(addPersonToPage);
+      updateSplitToggle();
+      renderTrip();
+    })();
+  </script>
+</body>
+</html>
