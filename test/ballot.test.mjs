@@ -87,6 +87,29 @@ test("ballotPairs: a level with too few apps is reported, not padded", () => {
   assert.ok(out.short.some((s) => s.startsWith("E: b__low vs b__high has 3 of 4")));
 });
 
+test("ballotPairs: block H, head to head at high, added to a ballot without changing it", () => {
+  const H = { ...SETTINGS, head_to_head: [["a", "b"], ["g", "q"]], head_to_head_n: 3 };
+  const fresh = ballotPairs({ experiment: "t", models: MODELS, runIds: RUNS, judgeVerdicts: JUDGES, votes: VOTES, settings: H });
+  const h = fresh.pairs.filter((p) => p.block === "H");
+  // H comes after the other blocks, so they are the same with or without it.
+  assert.deepEqual(fresh.pairs.filter((p) => p.block !== "H"), build().pairs);
+  // 3 app pairs per matchup; a model with no effort setting meets the other at default. A pair both judges
+  // compared comes first; none is already on the ballot or voted on.
+  assert.deepEqual(h.map((p) => [cell(p.a), cell(p.b)].sort().join(" vs ")), ["a__high vs b__high", "a__high vs b__high", "a__high vs b__high", "g__high vs q__default", "g__high vs q__default", "g__high vs q__default"]);
+  assert.equal(keyOf(h[0]), "a__high__r02|b__high__r01");
+  const elsewhere = new Set([...build().pairs, ...VOTES].map(keyOf));
+  assert.ok(h.every((p) => !elsewhere.has(keyOf(p))));
+  // Extending a built ballot keeps its pairs as they are and adds only the blocks it lacks.
+  const old = build().pairs.map((p) => ({ ...p }));
+  const ext = ballotPairs({ experiment: "t", models: MODELS, runIds: RUNS, judgeVerdicts: JUDGES, votes: VOTES, settings: H, existing: old });
+  assert.deepEqual(ext.pairs.slice(0, old.length), old);
+  assert.deepEqual(ext.pairs.slice(old.length), h);
+  assert.deepEqual(ext.added, ["H"]);
+  // Even when the data has moved on since the ballot was built: its pairs stay, whatever a rebuild would pick.
+  const moved = old.map((p) => (p.block === "E" ? { ...p, b: p.b.replace(/r0\d$/, "r03") } : p));
+  assert.deepEqual(ballotPairs({ experiment: "t", models: MODELS, runIds: RUNS, judgeVerdicts: JUDGES, votes: VOTES, settings: H, existing: moved }).pairs.slice(0, moved.length), moved);
+});
+
 // The real round, read-only: whatever data is committed, the ballot keeps its shape.
 test("the cross-vendor round's ballot, from the committed data", () => {
   const cfg = loadConfig("bench.vendors.yaml");
@@ -104,4 +127,18 @@ test("the cross-vendor round's ballot, from the committed data", () => {
   assert.ok(out.pairs.filter((p) => p.block === "C").every((p) => recent.has(keyOf(p))));
   assert.ok(out.pairs.filter((p) => p.block !== "C").every((p) => !voted.has(keyOf(p))), "G and E must not re-serve a voted pair");
   assert.deepEqual(buildBallot(cfg, { dryRun: true }).pairs, out.pairs);
+});
+
+// The committed ballot is what voters see: extending it must keep every pair it has, and it must hold together.
+test("the cross-vendor round's committed ballot", () => {
+  const cfg = loadConfig("bench.vendors.yaml");
+  const file = path.join(cfg._dir, "ballot.json");
+  if (!exists(file)) return;
+  const built = readJson(file);
+  const keys = built.pairs.map(keyOf);
+  assert.equal(new Set(keys).size, keys.length, "a pair appears twice");
+  const html = new Set(existingRuns(cfg).filter((r) => exists(path.join(r.dir, "output.html"))).map((r) => r.id));
+  assert.ok(built.pairs.every((p) => html.has(p.a) && html.has(p.b)), "every pair has two apps to show");
+  const ext = buildBallot(cfg, { dryRun: true, extend: true });
+  assert.deepEqual(ext.pairs.slice(0, built.pairs.length), built.pairs);
 });

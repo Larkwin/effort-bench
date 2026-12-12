@@ -16,15 +16,15 @@ function benchData() {
   return s.slice(i, s.indexOf(";\n", i));
 }
 
-// The committed report's data, with a ballot added when one is given.
+// The committed report's data; a ballot given replaces its own, and null leaves it with none.
 function withBallot(ballot) {
-  if (!ballot) return benchData();
+  if (ballot === undefined) return benchData();
   const B = JSON.parse(benchData());
-  B.ballot = ballot;
+  if (ballot) B.ballot = ballot; else delete B.ballot;
   return JSON.stringify(B).replace(/</g, "\\u003c").split("\u2028").join("\\u2028").split("\u2029").join("\\u2029");
 }
 
-async function openViewer(votes = [], ballot = null) {
+async function openViewer(votes = [], ballot = undefined) {
   const tpl = fs.readFileSync(path.join(ROOT, "src", "viewer.html"), "utf8");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-viewer-"));
   const file = path.join(dir, "report.html");
@@ -130,8 +130,9 @@ test("a ballot resumes where you left off", async () => {
 });
 
 test("a report without a ballot offers no ballot pool", async () => {
-  const { page, close } = await openViewer();
+  const { page, close } = await openViewer([], null);
   try {
-    assert.equal(await page.$('#ab-pool option[value="ballot"]'), null);
+    // A count, not the element handle: a failing assert would try to print the handle's whole object graph.
+    assert.equal(await page.locator('#ab-pool option[value="ballot"]').count(), 0);
   } finally { await close(); }
 });
