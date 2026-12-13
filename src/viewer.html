@@ -168,7 +168,7 @@
         <label class="inline">View <select id="ab-view"><option value="desktop">desktop</option><option value="mobile">mobile</option></select></label>
         <label class="inline" title="Hides which setting made each app, and all win rates, until you turn this off"><input type="checkbox" id="ab-blind" checked> Stay blind</label>
         <span style="flex:1"></span>
-        <span class="muted small"><kbd>A</kbd> left better · <kbd>B</kbd> right better · <kbd>T</kbd> tie · <kbd>S</kbd> skip · <kbd>N</kbd> next</span>
+        <span class="muted small"><kbd>A</kbd> left better · <kbd>S</kbd> tie · <kbd>D</kbd> right better · <kbd>X</kbd> skip · <kbd>Space</kbd> next</span>
       </div>
     </div>
     <div class="ab" id="ab-pair"></div>
@@ -790,10 +790,14 @@ document.getElementById("ab-blind").addEventListener("change", () => {
   applyBlind();
 });
 document.getElementById("ab-view").addEventListener("change", () => abState.pair && renderPair());
+// The keys sit under one hand: A left, S tie, D right, X skip, Space next. A held key does not repeat (a held X
+// would skip a run of pairs), and Space drops focus first so it never also presses a button you clicked.
 document.addEventListener("keydown", (ev) => {
-  if (document.getElementById("tab-ab").hidden || ev.target.matches("input, select, textarea") || ev.metaKey || ev.ctrlKey) return;
+  if (document.getElementById("tab-ab").hidden || ev.target.matches("input, select, textarea") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   const k = ev.key.toLowerCase();
-  if (k === "a") vote("a"); else if (k === "b") vote("b"); else if (k === "t") vote("tie"); else if (k === "s") vote("skip"); else if (k === "n" && abState.voted) nextPair();
+  if (k === " ") { ev.preventDefault(); document.activeElement?.blur?.(); if (!ev.repeat && abState.voted) nextPair(); return; }
+  if (ev.repeat) return;
+  if (k === "a") vote("a"); else if (k === "d") vote("b"); else if (k === "s") vote("tie"); else if (k === "x") vote("skip");
 });
 function abWinRates() {
   const votes = loadVotes().filter((v) => byId.has(v.a) && byId.has(v.b));
