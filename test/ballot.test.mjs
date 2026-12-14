@@ -123,7 +123,9 @@ test("the cross-vendor round's ballot, from the committed data", () => {
   assert.equal(out.pairs.filter((p) => p.block === "G").length, st.focus.length * st.top_n * st.per_pair);
   assert.equal(out.pairs.filter((p) => p.block === "C").length, st.repeats.n);
   const votes = readJson(path.join(cfg._dir, "ab-votes.json"), {})?.votes || [];
-  const recent = new Set(votes.filter((x) => x.at >= st.repeats.since).map(keyOf)), voted = new Set(votes.map(keyOf));
+  // Votes cast on the ballot itself don't count: the builder ignores them too (ballotPairs' `earlier`).
+  const earlier = votes.filter((x) => x.pool !== "ballot");
+  const recent = new Set(earlier.filter((x) => x.at >= st.repeats.since).map(keyOf)), voted = new Set(earlier.map(keyOf));
   assert.ok(out.pairs.filter((p) => p.block === "C").every((p) => recent.has(keyOf(p))));
   assert.ok(out.pairs.filter((p) => p.block !== "C").every((p) => !voted.has(keyOf(p))), "G and E must not re-serve a voted pair");
   assert.deepEqual(buildBallot(cfg, { dryRun: true }).pairs, out.pairs);
