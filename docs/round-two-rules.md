@@ -58,3 +58,32 @@ Rules 2 and 3 under the alternatives, from the end of `python3 analysis/vendor_n
   higher level winning under half, but at fewer than 30 pairs rule 2 would say "no clear benefit" instead of
   "more effort hurt". Grok 4.7 and Gemini 4 Carbon are unchanged, and so are both home-bias results.
 - **Carbon at 5 pairs per pair of levels:** 15 pairs, so "no clear benefit", the verdict it got anyway.
+
+## Follow-ups decided on Dec 16, before their data
+
+Two follow-ups were added after the round's results were known. How each is reported is fixed here, before any of
+its data exists. Neither can change a verdict of rules 1 to 5.
+
+### A. Effort pairs for the four original Claude models
+
+- **What:** Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5 get the within-model schedule the other models with effort
+  levels got: 5 app pairs per pair of levels, about 30 pairs a model, drawn by the harness's seeded schedule and judged
+  in both orders by all five judges. `analysis/vendor_schedule.mjs` lists the four models at 5.
+- **Why:** they had 2 pairs per pair of levels (11 or 12 pairs), so their effort results had the widest intervals.
+  Opus 5.5's 88% ran from 47 to 100%.
+- **Reported:** each model's higher-level share, the mean of the five judges with its 95% interval, from the larger
+  schedule, in place of the 11- and 12-pair figures, whichever way they come out. Rule 2 covers only models outside
+  Claude, so no verdict can change; the write-up's sentences on Claude and effort are rewritten from the new numbers.
+  The models' shares against each other don't change: those use cross-model pairs only.
+
+### B. Drift check for Opus 5.5 and Sonnet 5.5
+
+- **What:** this round's Claude apps were made in October, for round one; the other vendors' were made in December.
+  Five new apps each from Opus 5.5 and Sonnet 5.5 at high effort, with the same brief, prompt and settings, are made
+  in a separate experiment, `results/even-keel-drift`, beside copies of October's five (`r01` to `r05`; new ones are
+  `r06` to `r10`). Every October app is judged against every new one: 25 pairs a model (`results/even-keel-drift/pairs.json`),
+  both orders, all five judges. The new apps never enter `results/even-keel-vendors`.
+- **Reported:** for each model, the share of comparisons the December apps win, the mean of the five judges, with a
+  95% interval from resampling each side's apps. If the interval leaves out 50%, the write-up says that model's apps
+  changed since October, in which direction, and that the round's Claude results use October's apps. If it includes
+  50%, it says no change was detected with five apps a side, not that there was none. Ian does not vote on these pairs.
