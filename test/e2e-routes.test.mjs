@@ -122,10 +122,15 @@ test("key failure stops the run", async () => {
 
 test("pairwise calibration with a route judge", async () => {
   const committed = fs.statSync(path.join(ROOT, "results/calibration/runs/fixture-reference__fixed__r01/judge.json")).mtimeMs;
+  // Another judge's calibration, made earlier: calibrating a new judge must leave it alone.
+  const other = path.join(OUT, "calibration", "pairwise", "other-judge-medium.json");
+  fs.mkdirSync(path.dirname(other), { recursive: true });
+  fs.writeFileSync(other, JSON.stringify({ judge_model: "other-judge", judgments: [] }));
   const { code, out } = await cli(["calibrate", "--pairwise", "--judge", "mock-gpt", "--config", "test/bench.mock-routes.yaml"]);
   assert.equal(code, 0, out);
   assert.match(out, /PASS/);
   assert.ok(fs.existsSync(path.join(OUT, "calibration", "pairwise", "mock-gpt-medium.json")));
+  assert.ok(fs.existsSync(other), "another judge's calibration file was deleted");
   assert.equal(fs.statSync(path.join(ROOT, "results/calibration/runs/fixture-reference__fixed__r01/judge.json")).mtimeMs, committed);
 });
 

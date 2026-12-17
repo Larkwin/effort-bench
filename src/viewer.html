@@ -711,13 +711,23 @@ function judgedPairsLeft() {
   const voted = new Set(loadVotes().map((v) => [v.a, v.b].sort().join("|")));
   return [...sets[0]].filter((k) => sets.every((s) => s.has(k)) && !voted.has(k) && k.split("|").every((id) => byId.get(id)?.html));
 }
+// The ballot (BENCH.ballot): a fixed list of pairs every voter is shown once. Only votes cast in the ballot
+// pool count as done: some ballot pairs repeat earlier votes on purpose, to measure consistency.
+const BALLOT = (BENCH.ballot || []).map((p) => [...p].sort().join("|"));
+const ballotVoted = () => new Set(loadVotes().filter((v) => v.pool === "ballot").map((v) => [v.a, v.b].sort().join("|")));
+function ballotLeft() {
+  const voted = ballotVoted();
+  return BALLOT.filter((k) => !voted.has(k) && k.split("|").every((id) => byId.get(id)?.html));
+}
 function nextPair() {
   const pool = document.getElementById("ab-pool").value;
-  if (pool === "judged") {
-    const left = judgedPairsLeft();
+  if (pool === "judged" || pool === "ballot") {
+    const left = pool === "ballot" ? ballotLeft() : judgedPairsLeft();
     if (!left?.length) {
       abState.pair = null;
-      document.getElementById("ab-pair").innerHTML = `<p class="muted">${left ? "You have voted on every pair the judges compared." : "No pairwise judgments yet. Run pairwise, then rebuild the report."}</p>`;
+      const msg = pool === "ballot" ? "You have voted on every pair in the ballot. Use Export votes below to save your votes."
+        : left ? "You have voted on every pair the judges compared." : "No pairwise judgments yet. Run pairwise, then rebuild the report.";
+      document.getElementById("ab-pair").innerHTML = `<p class="muted">${msg}</p>`;
       return;
     }
     const pair = left[Math.floor(Math.random() * left.length)].split("|");
@@ -762,6 +772,12 @@ function vote(w) {
 document.querySelectorAll("[data-vote]").forEach((b) => b.addEventListener("click", () => vote(b.dataset.vote)));
 document.getElementById("ab-next").addEventListener("click", nextPair);
 document.getElementById("ab-pool").addEventListener("change", nextPair);
+// A report with a ballot lists it first and starts on it, so everyone who votes sees the same pairs.
+if (BALLOT.length) {
+  const sel = document.getElementById("ab-pool");
+  sel.insertAdjacentHTML("afterbegin", `<option value="ballot">the ballot (${BALLOT.length} pairs, each once)</option>`);
+  sel.value = "ballot";
+}
 // "Stay blind" keeps later votes independent: no per-vote reveal (which teaches each model's look) and no
 // win rates on screen (which would anchor you on the judge's ranking). On by default; remembered per browser.
 const BLIND_KEY = "effort-bench:ab-blind";
@@ -852,7 +868,8 @@ function renderPairwise() {
 function renderAbResults() {
   renderPairwise();
   const t = abWinRates();
-  document.getElementById("ab-count").textContent = `${t.votes} votes recorded in this browser.`;
+  const ballotDone = BALLOT.length ? (() => { const v = ballotVoted(); return BALLOT.filter((k) => v.has(k)).length; })() : 0;
+  document.getElementById("ab-count").textContent = `${t.votes} votes recorded in this browser${BALLOT.length ? `; ${ballotDone} of ${BALLOT.length} ballot pairs done` : ""}.`;
   const tbl = (title, obj, label) => `<h3 style="font-size:13px;margin:12px 0 4px">${title}</h3><table><tbody>${Object.entries(obj).sort((a, b) => b[1].rate - a[1].rate).map(([k, v]) => `<tr><td>${esc(label(k))}</td><td class="num">${Math.round(v.rate * 100)}%</td><td class="num muted small">${v.n} appearances</td></tr>`).join("") || `<tr><td class="muted">No votes yet.</td></tr>`}</tbody></table>`;
   document.getElementById("ab-results").innerHTML =
     (t.decisive ? `<p>You agreed with the judge on <b>${Math.round(t.agree * 100)}%</b> of ${t.decisive} decisive pairs.</p>` : "") +

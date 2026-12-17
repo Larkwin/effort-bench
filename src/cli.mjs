@@ -8,6 +8,7 @@ import { runChecks } from "./check.mjs";
 import { runJudge, judgeBatchHandler } from "./judge.mjs";
 import { runPairwise, pairwiseBatchHandler, summarize as pairwiseSummary, compareJudges, settings as pairwiseSettings, verdicts } from "./pairwise.mjs";
 import { buildReport, serve } from "./report.mjs";
+import { buildBallot } from "./ballot.mjs";
 import { buildDemoRuns, demoJudge, buildCalibration } from "./demo.mjs";
 import { readJson, ROOT } from "./util.mjs";
 import { doctor } from "./doctor.mjs";
@@ -26,6 +27,8 @@ Usage: node src/cli.mjs <command> [options]
   judge      Score each output with the judge model
   pairwise   Judge outputs head to head (both orders). --votes <file> checks it against your
              blind A/B export first; without it, a round-robin across all settings
+  ballot     Build the fixed list of blind pairs every voter is shown (the config's ballot section)
+             into results/<experiment>/ballot.json; --dry-run shows it without writing
   report     Build results/<experiment>/report.html
   view       Serve the report at http://localhost:4173
   all        run → check → judge → report
@@ -50,7 +53,7 @@ Options
   --votes <file>         pairwise: judge exactly the pairs in this A/B votes export and report agreement
   --pairs <n>            pairwise: run pairs per pair of settings in the round-robin (default 2)
   --effort <level>       pairwise: judge effort (default medium)
-  --dry-run              pairwise: show what would be judged and the cost, then stop
+  --dry-run              pairwise: show what would be judged and the cost, then stop. ballot: show it, write nothing
   --summary              pairwise: print the results so far without judging anything
   --judge <model>        pairwise: judge with this model instead of the config's (e.g. fable-5-1).
                          Each judge model and effort keeps its own results file
@@ -187,6 +190,7 @@ async function main() {
       if (opts.batch && opts.wait) { await collect(cfg, { wait: true }); pairwiseSummary(cfg, votes, opts); }
       return;
     }
+    case "ballot": return buildBallot(cfg, opts);
     case "report": return buildReport(cfg);
     case "view": buildReport(cfg); return serve(cfg, opts.port || 4173);
     case "all":
