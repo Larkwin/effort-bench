@@ -42,7 +42,7 @@ Options
   --models a,b           Limit to these models (ids or short names like opus-5-5)
   --efforts low,max      Limit to these effort levels
   --runs <n>             Runs per cell for this command (e.g. --runs 1 for a pilot)
-  --batch                Use the Message Batches API (50% price, no latency data)
+  --batch                Use the Message Batches API, or a route's batch module (50% price, no latency data)
   --wait                 With --batch or collect: poll until the batch ends, then collect
   --budget <usd>         Override generation.budget_usd for this session
   --concurrency <n>      Parallel requests
