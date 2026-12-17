@@ -138,7 +138,8 @@ for g in sorted(set(VENDOR.values())):
 
 head("Against a public leaderboard (Arena WebDev; not like for like, see vendor_lib.py)")
 shared = [m for m in order if m in ARENA]
-print(f"{ARENA_SOURCE}. Shared models: {len(shared)} of {len(VMODELS)}; not listed: {[VLABEL[m] for m in VMODELS if m not in ARENA]}")
+print(f"{ARENA_SOURCE}. Shared models: {len(shared)} of {len(VMODELS)}; listed but after Ian's Nov 30 votes (judges only, below): "
+      f"{[VLABEL[m] for m in VMODELS if m in ARENA_NEW]}; not listed: {[VLABEL[m] for m in VMODELS if m not in ARENA and m not in ARENA_NEW]}")
 print(f"{'model':18}{'judges':>8}{'Ian':>6}{'overall':>9}{'html':>7}{'frontend':>10}   listed at")
 for m in shared:
     print(f"{VLABEL[m]:18}{pct(judge_mean(m)):>8}{pct(ian[m][0]):>6}{ARENA[m][1]:>9}{ARENA[m][2]:>7}{ARENA[m][3]:>10}   {ARENA[m][0]}")
@@ -149,10 +150,17 @@ for k, name in ((1, "overall"), (2, "html"), (3, "frontend")):
     a2 = [ARENA_SONNET_XHIGH[k - 1] if m == "sonnet-5-5" else ARENA[m][k] for m in shared]
     print(line + f" | with Sonnet at xHigh: judges {spearman(jm, a2):.2f}, Ian {spearman(im, a2):.2f}")
 rk = lambda xs: [sorted(xs, reverse=True).index(x) + 1 for x in xs]
-print(f"{ARENA_DEC13_SOURCE}: " + ", ".join(f"{VLABEL[m]} ({s}) #{r} {sc}" for m, (s, r, sc) in sorted(ARENA_DEC13.items(), key=lambda kv: kv[1][1])))
-_d13 = [m for m, _ in sorted(ARENA_DEC13.items(), key=lambda kv: kv[1][1]) if m in ARENA]
-print(f"  order of the {len(shared)} shared models on it (top 15 only): {', '.join(VLABEL[m] for m in _d13)}; not in the top 15: {', '.join(VLABEL[m] for m in shared if m not in ARENA_DEC13)}"
-      f" (Sonnet 5.5's listing there is xHigh; its High listing is not in the top 15)")
+for k, name in ((1, "overall"), (2, "html"), (3, "frontend")):
+    a, a0 = [ARENA[m][k] for m in shared], [ARENA_NOV23[m][k] for m in shared]
+    print(f"  same, on the earlier snapshot ({ARENA_NOV23_SOURCE}) {name:9}: mean of judges {spearman(jm, a0):.2f}, Ian {spearman(im, a0):.2f}")
+listed = [m for m in order if m in ARENA or m in ARENA_NEW]
+AL = {**ARENA, **ARENA_NEW}
+print(f"All {len(listed)} listed models, judges only (adds {', '.join(VLABEL[m] for m in listed if m in ARENA_NEW)}):")
+for k, name in ((1, "overall"), (2, "html"), (3, "frontend")):
+    a = [AL[m][k] for m in listed]
+    print(f"  Spearman with Arena {name:9}: mean of judges {spearman([judge_mean(m) for m in listed], a):.2f}; each judge "
+          + ", ".join(f"{JUDGE_LABEL[j]} {spearman([rates[j][m][0] for m in listed], a):.2f}" for j in JUDGES))
+print("  ranks (judges, Arena overall): " + ", ".join(f"{VLABEL[m]} {r1}/{r2}" for m, r1, r2 in zip(listed, rk([judge_mean(m) for m in listed]), rk([AL[m][1] for m in listed]))))
 print("ranks among shared models (judges, Ian, Arena overall, html, frontend):")
 cols = [rk(jm), rk(im)] + [rk([ARENA[m][k] for m in shared]) for k in (1, 2, 3)]
 for i, m in enumerate(shared): print(f"  {VLABEL[m]:18}" + "".join(f"{c[i]:>5}" for c in cols))

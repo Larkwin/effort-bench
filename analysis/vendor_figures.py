@@ -212,8 +212,9 @@ for x, t in ((0, f"{nj.capitalize()} LLM judges\n(mean)"), (1, "Arena WebDev\n(p
     fig.text(ax.transData.transform((x, 0))[0] / fig.bbox.width, ytop, t, fontsize=9, fontweight="semibold", color=INK, ha="center", va="bottom", linespacing=1.3)
 header(fig, f"Three rankings of the same {len(shared)} models: {nj} judges, Arena and Ian",
        f"Rank among the {len(shared)} models that also appear on Arena's WebDev leaderboard (1 at the top).\nNot like for like: Arena has its own prompts, many voters and mostly higher effort settings.",
-       f"Arena overall board, dated Nov 23, 2026; Sonnet 5.5 at High, Kimi as K3.1 Pro. Ian's Gemini ranks come from the Nov 30 open votes;\n"
-       f"a {len(ballot_block('G'))}-pair ballot on Dec 13 did not confirm that lead. {SRC}")
+       f"Arena overall board, dated Dec 15, 2026; Sonnet 5.5 at High, Kimi as K3.1 Pro. GPT-6.3 Astra (Arena #1) and Fable 5.2 are left out:\n"
+       f"Ian's open votes came before them. Ian's Gemini ranks come from the Nov 30 open votes; a {len(ballot_block('G'))}-pair ballot on Dec 13 did not\n"
+       f"confirm that lead. {SRC}")
 legend_row(fig, [("Claude", S1), ("Gemini", S2), ("GPT-6", S3), ("Grok, Kimi, GLM", QUIET)], 1.08)
 fig.savefig(OUT / "5-public-leaderboard.png", dpi=DPI); plt.close(fig)
 print(f"Figures written to {OUT}")

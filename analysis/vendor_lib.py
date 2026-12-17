@@ -101,25 +101,32 @@ def agreement(judge_vs, human_vs):
     return a, b, t
 
 
-# A public leaderboard for comparison: Arena's Code Arena | WebDev, read 2026-12-01 (page dated Nov 23, 2026).
-# https://arena.ai/leaderboard/code/webdev (overall: 1,047,754 votes, 164 models), /html (214,368 votes), /frontend (904,376 votes).
+# A public leaderboard for comparison: Arena's Code Arena | WebDev, read 2026-12-16 (page dated Dec 15, 2026), full lists.
+# https://arena.ai/leaderboard/code/webdev (overall: 1,122,636 votes, 172 models), /html (225,659 votes, 171 models),
+# /frontend (962,209 votes, 172 models).
 # People vote blind between two models' web apps for their own prompts; scores are Bradley-Terry ratings.
 # Not like for like: different prompts, many voters, and each model is listed at the effort setting shown, mostly
 # higher than the high effort our cross-model schedule used. Where a model is listed at more than one setting, the
 # one nearest high is used. Arena lists "Kimi K3.1 Pro", taken here as the nearest listing to Kimi K3.1.
-# gpt-oss-120b and Qwen3 Coder Next were not listed.
-ARENA_SOURCE = "Arena, Code Arena | WebDev, page dated Nov 23, 2026"
-ARENA = {   # model: (setting listed, overall, html, frontend)
+# gpt-oss-120b and Qwen3 Coder Next are not listed.
+ARENA_SOURCE = "Arena, Code Arena | WebDev, page dated Dec 15, 2026"
+ARENA = {   # model: (setting listed, overall, html, frontend). The models Ian's Nov 30 open votes also rank.
+    "opus-5-5": ("Max", 1818, 1777, 1863), "sonnet-5-5": ("High", 1711, 1714, 1745), "fable-5-1": ("Max", 1743, 1684, 1775),
+    "gpt-6-2-sol": ("Max", 1755, 1835, 1782), "gpt-6-2-astra": ("Max", 1776, 1860, 1799),
+    "gemini-4-neon": ("xHigh", 1758, 1741, 1787), "gemini-4-carbon": ("High", 1758, 1757, 1784),
+    "haiku-5-5": ("High", 1595, 1570, 1615), "kimi-k3-1": ("Max, K3.1 Pro", 1683, 1675, 1698), "grok-4-7": ("xHigh", 1641, 1628, 1660),
+    "gpt-6-luna": ("Max", 1580, 1592, 1589), "glm-5": ("none listed", 1435, 1451, 1434)}
+# Round two's two new models, listed on the same page. Ian's Nov 30 open votes came before them, so they are compared
+# with the judges only.
+ARENA_NEW = {"fable-5-2": ("xHigh", 1817, 1783, 1859), "gpt-6-3-astra": ("Max", 1949, 2020, 1993)}
+ARENA_SONNET_XHIGH = (1771, 1748, 1813)   # Sonnet 5.5 is also listed at xHigh; used as a robustness check
+# The snapshot used until 2026-12-16, kept as a dated record: read 2026-12-01, page dated Nov 23, 2026 (overall:
+# 1,047,754 votes, 164 models; html 214,368 votes; frontend 904,376 votes). The two new models were not listed yet.
+ARENA_NOV23_SOURCE = "Arena, Code Arena | WebDev, page dated Nov 23, 2026"
+ARENA_NOV23 = {
     "opus-5-5": ("Max", 1820, 1765, 1866), "sonnet-5-5": ("High", 1715, 1707, 1747), "fable-5-1": ("Max", 1742, 1687, 1774),
     "gpt-6-2-sol": ("Max", 1755, 1851, 1782), "gpt-6-2-astra": ("Max", 1761, 1849, 1782),
     "gemini-4-neon": ("xHigh", 1765, 1805, 1796), "gemini-4-carbon": ("High", 1769, 1771, 1794),
     "haiku-5-5": ("High", 1595, 1571, 1614), "kimi-k3-1": ("Max, K3.1 Pro", 1683, 1678, 1699), "grok-4-7": ("xHigh", 1639, 1630, 1659),
     "gpt-6-luna": ("Max", 1579, 1592, 1586), "glm-5": ("none listed", 1435, 1450, 1433)}
-ARENA_SONNET_XHIGH = (1773, 1761, 1813)   # Sonnet 5.5 is also listed at xHigh; used as a robustness check
-# The same board read again on 2026-12-14 (page dated Dec 13, 2026; 1,120,267 votes, 170 models). Only its top 15
-# rows could be read, so this is context, not a replacement for the snapshot above: it is the first listing of
-# the two new models. model: (setting listed, overall rank, overall score). Models outside the top 15 are absent.
-ARENA_DEC13_SOURCE = "Arena, Code Arena | WebDev, page dated Dec 13, 2026 (top 15 rows)"
-ARENA_DEC13 = {"gpt-6-3-astra": ("Max", 1, 1951), "opus-5-5": ("Max", 2, 1818), "fable-5-2": ("xHigh", 3, 1817),
-               "gpt-6-2-astra": ("Max", 4, 1774), "sonnet-5-5": ("xHigh", 5, 1771), "gemini-4-carbon": ("High", 7, 1759),
-               "gemini-4-neon": ("xHigh", 8, 1757), "gpt-6-2-sol": ("Max", 9, 1754), "fable-5-1": ("Max", 11, 1743)}
+ARENA_NOV23_SONNET_XHIGH = (1773, 1761, 1813)
