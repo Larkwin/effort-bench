@@ -16,15 +16,15 @@ function benchData() {
   return s.slice(i, s.indexOf(";\n", i));
 }
 
-// The committed report's data, with a ballot added when one is given.
+// The committed report's data; a ballot given replaces its own, and null leaves it with none.
 function withBallot(ballot) {
-  if (!ballot) return benchData();
+  if (ballot === undefined) return benchData();
   const B = JSON.parse(benchData());
-  B.ballot = ballot;
+  if (ballot) B.ballot = ballot; else delete B.ballot;
   return JSON.stringify(B).replace(/</g, "\\u003c").split("\u2028").join("\\u2028").split("\u2029").join("\\u2029");
 }
 
-async function openViewer(votes = [], ballot = null) {
+async function openViewer(votes = [], ballot = undefined) {
   const tpl = fs.readFileSync(path.join(ROOT, "src", "viewer.html"), "utf8");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-viewer-"));
   const file = path.join(dir, "report.html");
@@ -60,7 +60,7 @@ test("the judged-pairs pool shows only pairs every judge compared", async () => 
     for (let i = 0; i < 25; i++) {
       const pair = await page.evaluate(() => abState.pair);
       assert.ok(judged.has(keyOf(pair)), `${pair.join(" vs ")} was not compared by every judge`);
-      await page.keyboard.press("s"); // skip draws the next pair
+      await page.keyboard.press("x"); // skip draws the next pair
     }
   } finally { await close(); }
 });
@@ -75,7 +75,7 @@ test("the judged-pairs pool skips pairs you already voted on", async () => {
     for (let i = 0; i < 10; i++) {
       const pair = await page.evaluate(() => abState.pair);
       assert.ok(left.has(keyOf(pair)), `${pair.join(" vs ")} was already voted on`);
-      await page.keyboard.press("s");
+      await page.keyboard.press("x");
     }
   } finally { await close(); }
 });
@@ -106,7 +106,7 @@ test("the ballot pool is the default and serves each ballot pair exactly once", 
     for (let i = 0; i < ballot.length; i++) {
       served.push(keyOf(await page.evaluate(() => abState.pair)));
       await page.keyboard.press("a");
-      await page.keyboard.press("n");
+      await page.keyboard.press("Space");
     }
     assert.deepEqual([...served].sort(), ballot.map(keyOf).sort());
     assert.match(await page.textContent("#ab-pair"), /voted on every pair in the ballot/);
@@ -124,14 +124,47 @@ test("a ballot resumes where you left off", async () => {
     const left = new Set(ballot.slice(4).map(keyOf));
     for (let i = 0; i < 10; i++) {
       assert.ok(left.has(keyOf(await page.evaluate(() => abState.pair))));
-      await page.keyboard.press("s");
+      await page.keyboard.press("x");
     }
   } finally { await close(); }
 });
 
 test("a report without a ballot offers no ballot pool", async () => {
-  const { page, close } = await openViewer();
+  const { page, close } = await openViewer([], null);
   try {
-    assert.equal(await page.$('#ab-pool option[value="ballot"]'), null);
+    // A count, not the element handle: a failing assert would try to print the handle's whole object graph.
+    assert.equal(await page.locator('#ab-pool option[value="ballot"]').count(), 0);
+  } finally { await close(); }
+});
+
+test("the vote keys: A left, S tie, D right, X skip, Space next", async () => {
+  const { page, close } = await openViewer([], sampleBallot());
+  try {
+    // Plain values only: a failing assert would otherwise print whole page objects.
+    const state = () => page.evaluate(() => ({ pair: abState.pair.join("|"), voted: abState.voted, winners: loadVotes().map((v) => v.winner) }));
+    const first = await state();
+    await page.keyboard.press("Space"); // nothing to move on from before a vote
+    assert.equal((await state()).pair, first.pair);
+    await page.keyboard.press("x"); // skip: a new pair, no vote
+    const second = await state();
+    assert.notEqual(second.pair, first.pair);
+    assert.deepEqual(second.winners, []);
+    for (const [key, winner] of [["a", "a"], ["s", "tie"], ["d", "b"]]) {
+      await page.keyboard.press(key);
+      await page.keyboard.press("b"); // the old keys do nothing
+      await page.keyboard.press("t");
+      const s = await state();
+      assert.equal(s.voted, true);
+      assert.equal(s.winners.at(-1), winner);
+      await page.keyboard.press("Space");
+      assert.equal((await state()).voted, false);
+    }
+    assert.deepEqual((await state()).winners, ["a", "tie", "b"]);
+    // A clicked vote leaves focus on its button: Space must move on without also pressing it again.
+    await page.click('[data-vote="a"]');
+    await page.keyboard.press("Space");
+    const after = await state();
+    assert.equal(after.voted, false);
+    assert.deepEqual(after.winners, ["a", "tie", "b", "a"]);
   } finally { await close(); }
 });

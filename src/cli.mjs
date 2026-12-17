@@ -28,7 +28,8 @@ Usage: node src/cli.mjs <command> [options]
   pairwise   Judge outputs head to head (both orders). --votes <file> checks it against your
              blind A/B export first; without it, a round-robin across all settings
   ballot     Build the fixed list of blind pairs every voter is shown (the config's ballot section)
-             into results/<experiment>/ballot.json; --dry-run shows it without writing
+             into results/<experiment>/ballot.json; --dry-run shows it without writing; --extend adds
+             the blocks a built ballot lacks (e.g. a new head_to_head) and keeps its pairs as they are
   report     Build results/<experiment>/report.html
   view       Serve the report at http://localhost:4173
   all        run → check → judge → report

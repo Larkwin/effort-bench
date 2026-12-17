@@ -1,0 +1,1885 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Even Keel — Trip expense splitter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --harbour: #1F3A4D;
+      --harbour-deep: #152836;
+      --harbour-tint: #EBF0F3;
+      --harbour-line: #CBD6DD;
+      --signal: #C2462B;
+      --signal-dark: #9E361F;
+      --signal-tint: #FBF1EE;
+
+      --canvas: #F5F2EC;
+      --surface: #FFFFFF;
+      --surface-warm: #FAF8F4;
+      --ink: #162633;
+      --ink-secondary: #495B69;
+      --border: #D8D3C8;
+      --border-strong: #B8B1A3;
+
+      --positive: #1F5B4C;
+      --positive-tint: #E9F3F0;
+      --error: #A6331B;
+      --error-tint: #FDF2EF;
+
+      --font-serif: 'Newsreader', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-card: 0 1px 2px rgba(22, 38, 51, 0.05), 0 4px 16px rgba(22, 38, 51, 0.03);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      min-height: 100vh;
+      background-image: radial-gradient(rgba(31, 58, 77, 0.045) 1px, transparent 0);
+      background-size: 24px 24px;
+    }
+
+    /* Typography & Numbers */
+    h1, h2, h3 {
+      margin: 0;
+      font-weight: 600;
+      color: var(--harbour);
+    }
+
+    p {
+      margin: 0;
+    }
+
+    .money {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    /* Focus visibility */
+    :focus-visible {
+      outline: 2.5px solid var(--signal);
+      outline-offset: 2px;
+    }
+
+    /* Header */
+    .site-header {
+      background: var(--harbour);
+      color: #F7F5F0;
+      border-bottom: 3px solid var(--signal);
+    }
+
+    .header-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: #FFFFFF;
+      line-height: 1.1;
+    }
+
+    .brand-tagline {
+      font-size: 0.875rem;
+      color: #D2DCE3;
+      margin-top: 0.1rem;
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .trip-pill {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: #E7EEF2;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn-reset {
+      background: transparent;
+      color: #DCE5EB;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: var(--radius-sm);
+      padding: 0.35rem 0.65rem;
+      font-family: inherit;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-reset:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.48);
+    }
+
+    /* Main Layout */
+    main[data-testid="app"] {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 3.5rem;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      min-width: 0;
+    }
+
+    @media (min-width: 840px) {
+      main[data-testid="app"] {
+        padding: 2rem 1.5rem 4rem;
+      }
+
+      .workspace {
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: 1.5rem;
+      }
+    }
+
+    /* Cards / Sections */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: 1.25rem;
+    }
+
+    @media (min-width: 520px) {
+      .card {
+        padding: 1.5rem;
+      }
+    }
+
+    .card-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title {
+      font-family: var(--font-serif);
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: var(--harbour);
+      letter-spacing: -0.01em;
+    }
+
+    .card-count {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-subtitle {
+      font-size: 0.9rem;
+      color: var(--ink-secondary);
+      margin-top: -0.35rem;
+      margin-bottom: 1rem;
+    }
+
+    /* Forms */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      margin-bottom: 1rem;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    label, .field-label {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .field-hint {
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      font-weight: 400;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      min-width: 0;
+      appearance: none;
+      background-color: var(--surface-warm);
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.625rem 0.75rem;
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.35;
+      color: var(--ink);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="text"]:hover,
+    select:hover {
+      border-color: var(--harbour);
+    }
+
+    input[type="text"]:focus,
+    select:focus {
+      background-color: #FFFFFF;
+      border-color: var(--harbour);
+    }
+
+    input[type="text"]::placeholder {
+      color: #768490;
+    }
+
+    .select-wrap {
+      position: relative;
+    }
+
+    .select-wrap select {
+      padding-right: 2.25rem;
+    }
+
+    .select-wrap::after {
+      content: "";
+      position: absolute;
+      right: 0.85rem;
+      top: 50%;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-right: 2px solid var(--harbour);
+      border-bottom: 2px solid var(--harbour);
+      transform: translateY(-65%) rotate(45deg);
+      pointer-events: none;
+    }
+
+    /* Add Person Inline Row */
+    .person-form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.625rem;
+      align-items: stretch;
+    }
+
+    .person-form-row input[type="text"] {
+      flex: 1 1 180px;
+    }
+
+    /* Amount Input with CAD Prefix */
+    .amount-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .amount-prefix {
+      position: absolute;
+      left: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      pointer-events: none;
+      font-size: 0.95rem;
+    }
+
+    .amount-input-wrap input[type="text"] {
+      padding-left: 1.75rem;
+      padding-right: 3.25rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .amount-suffix {
+      position: absolute;
+      right: 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--ink-secondary);
+      pointer-events: none;
+    }
+
+    .form-grid-two {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (min-width: 480px) {
+      .form-grid-two {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .form-grid-two .field {
+      margin-bottom: 0;
+    }
+
+    /* Split Checkboxes */
+    .split-fieldset {
+      border: 0;
+      padding: 0;
+      margin: 0 0 1.15rem 0;
+      min-width: 0;
+    }
+
+    .split-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .split-actions {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .btn-text {
+      background: none;
+      border: none;
+      padding: 0.15rem 0.35rem;
+      font-family: inherit;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--harbour);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    .btn-text:hover {
+      color: var(--signal);
+    }
+
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+      gap: 0.5rem;
+    }
+
+    .split-option {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.55rem 0.7rem;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-warm);
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.9375rem;
+      color: var(--ink);
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+      min-width: 0;
+      user-select: none;
+    }
+
+    .split-option:hover {
+      border-color: var(--harbour);
+    }
+
+    .split-option:has(input:checked) {
+      background: var(--harbour-tint);
+      border-color: var(--harbour);
+      color: var(--harbour-deep);
+      font-weight: 600;
+    }
+
+    .split-option:has(input:focus-visible) {
+      outline: 2.5px solid var(--signal);
+      outline-offset: 2px;
+    }
+
+    .split-option input[type="checkbox"] {
+      width: 1.1rem;
+      height: 1.1rem;
+      margin: 0;
+      accent-color: var(--harbour);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .split-option input[type="checkbox"]:focus-visible {
+      outline: none;
+    }
+
+    .split-option-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .split-preview {
+      margin-top: 0.5rem;
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      min-height: 1.25em;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      border: 1.5px solid transparent;
+      border-radius: var(--radius-sm);
+      padding: 0.65rem 1.1rem;
+      font-family: var(--font-sans);
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.25;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-harbour {
+      background-color: var(--harbour);
+      color: #FFFFFF;
+    }
+
+    .btn-harbour:hover {
+      background-color: var(--harbour-deep);
+    }
+
+    .btn-signal {
+      background-color: var(--signal);
+      color: #FFFFFF;
+      width: 100%;
+      padding: 0.75rem 1.25rem;
+    }
+
+    .btn-signal:hover {
+      background-color: var(--signal-dark);
+    }
+
+    /* Validation Error */
+    .form-error {
+      margin-top: 0.75rem;
+      padding: 0.65rem 0.85rem;
+      background-color: var(--error-tint);
+      border: 1px solid #E4B4A9;
+      border-left: 4px solid var(--signal);
+      border-radius: var(--radius-sm);
+      color: var(--error);
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+
+    /* People List */
+    .people-list {
+      list-style: none;
+      padding: 0;
+      margin: 1rem 0 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .person-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.75rem 0.35rem 0.4rem;
+      background: var(--harbour-tint);
+      border: 1px solid var(--harbour-line);
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--harbour-deep);
+      max-width: 100%;
+    }
+
+    .person-avatar {
+      width: 1.55rem;
+      height: 1.55rem;
+      border-radius: 50%;
+      background: var(--harbour);
+      color: #FFFFFF;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .person-chip-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Empty States */
+    .empty-state {
+      background: var(--surface-warm);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1rem;
+      color: var(--ink-secondary);
+      font-size: 0.925rem;
+      line-height: 1.5;
+    }
+
+    .empty-state strong {
+      display: block;
+      color: var(--harbour);
+      font-weight: 600;
+      margin-bottom: 0.2rem;
+    }
+
+    /* Settle Up Card */
+    .card-settle {
+      background: #FCFBF8;
+      border-color: #C7D1D8;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-settle::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: var(--harbour);
+    }
+
+    .transfer-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+    }
+
+    .transfer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem 0.75rem;
+      padding: 0.85rem 1rem;
+      background: var(--surface);
+      border: 1px solid var(--harbour-line);
+      border-radius: var(--radius-md);
+    }
+
+    .transfer-parties {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.95rem;
+      color: var(--ink);
+      min-width: 0;
+    }
+
+    .transfer-name {
+      font-weight: 700;
+      color: var(--harbour-deep);
+      word-break: break-word;
+    }
+
+    .transfer-verb {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      padding: 0.1rem 0.45rem;
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+
+    .transfer-amount {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--harbour);
+      margin-left: auto;
+    }
+
+    .all-square-banner {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.9rem 1rem;
+      background: var(--positive-tint);
+      border: 1px solid #BDD9D1;
+      border-radius: var(--radius-md);
+      color: var(--positive);
+      font-size: 0.9375rem;
+      font-weight: 500;
+    }
+
+    .all-square-banner strong {
+      font-weight: 700;
+    }
+
+    /* Balances List */
+    .balance-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .balance-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.8rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .balance-row:first-child {
+      padding-top: 0.15rem;
+    }
+
+    .balance-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 0.1rem;
+    }
+
+    .balance-person-info {
+      min-width: 0;
+    }
+
+    .balance-name {
+      font-weight: 600;
+      color: var(--ink);
+      font-size: 0.975rem;
+      word-break: break-word;
+    }
+
+    .balance-detail {
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      margin-top: 0.1rem;
+    }
+
+    .balance-figure {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .balance-amount {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .balance-status {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-top: 0.1rem;
+    }
+
+    .balance-positive .balance-amount,
+    .balance-positive .balance-status {
+      color: var(--positive);
+    }
+
+    .balance-negative .balance-amount {
+      color: var(--harbour);
+    }
+
+    .balance-negative .balance-status {
+      color: var(--ink-secondary);
+    }
+
+    .balance-even .balance-amount,
+    .balance-even .balance-status {
+      color: var(--ink-secondary);
+    }
+
+    /* Expenses Ledger */
+    .expense-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .expense-item {
+      padding: 0.95rem 1rem;
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .expense-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .expense-desc {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--harbour-deep);
+      word-break: break-word;
+    }
+
+    .expense-amount {
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    .expense-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .expense-meta {
+      font-size: 0.85rem;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+      min-width: 0;
+      flex: 1 1 200px;
+    }
+
+    .expense-meta strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .btn-delete {
+      background: transparent;
+      color: var(--ink-secondary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.3rem 0.6rem;
+      font-family: inherit;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-delete:hover {
+      color: var(--error);
+      border-color: var(--signal);
+      background: var(--error-tint);
+    }
+
+    .ledger-note {
+      margin-top: 1.75rem;
+      text-align: center;
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M3 16.5H21" stroke="#F7F5F0" stroke-width="2" stroke-linecap="round"/>
+            <path d="M6.5 19.5H17.5" stroke="#C2462B" stroke-width="2" stroke-linecap="round"/>
+            <path d="M12 5L16.5 13.5H7.5L12 5Z" stroke="#F7F5F0" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Even Keel</div>
+          <p class="brand-tagline">Keep trip costs clear and fair between friends.</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <div id="trip-total-pill" class="trip-pill money">Trip total: $0.00</div>
+        <button type="button" id="reset-trip-btn" class="btn-reset" hidden>Start new trip</button>
+      </div>
+    </div>
+  </header>
+
+  <main data-testid="app">
+    <div class="workspace">
+      <!-- Left Column: People & Log Expense -->
+      <div class="col-stack">
+        <!-- People Section -->
+        <section class="card" aria-labelledby="people-heading">
+          <div class="card-header">
+            <h2 id="people-heading" class="card-title">People on the trip</h2>
+            <span id="people-count" class="card-count">0 people</span>
+          </div>
+
+          <form id="person-form" novalidate>
+            <div class="field">
+              <label for="person-name-input">Add a friend by name</label>
+              <div class="person-form-row">
+                <input
+                  id="person-name-input"
+                  type="text"
+                  data-testid="person-name"
+                  placeholder="e.g. Ana, Marc, Priya"
+                  autocomplete="off"
+                >
+                <button type="submit" class="btn btn-harbour" data-testid="add-person">Add person</button>
+              </div>
+            </div>
+            <div id="person-error-slot"></div>
+          </form>
+
+          <div id="people-list-region"></div>
+        </section>
+
+        <!-- Add Expense Section -->
+        <section class="card" aria-labelledby="add-expense-heading">
+          <div class="card-header">
+            <h2 id="add-expense-heading" class="card-title">Log an expense</h2>
+            <span class="card-count">CAD</span>
+          </div>
+          <p class="card-subtitle">Record what was bought and who was in on it.</p>
+
+          <form id="expense-form" novalidate>
+            <div class="field">
+              <label for="expense-desc-input">What was it for?</label>
+              <input
+                id="expense-desc-input"
+                type="text"
+                data-testid="expense-desc"
+                placeholder="e.g. Groceries in Tofino, Ferry tickets"
+                autocomplete="off"
+              >
+            </div>
+
+            <div class="form-grid-two">
+              <div class="field">
+                <label for="expense-amount-input">Amount (CAD)</label>
+                <div class="amount-input-wrap">
+                  <span class="amount-prefix" aria-hidden="true">$</span>
+                  <input
+                    id="expense-amount-input"
+                    type="text"
+                    inputmode="decimal"
+                    data-testid="expense-amount"
+                    placeholder="0.00"
+                    autocomplete="off"
+                  >
+                  <span class="amount-suffix" aria-hidden="true">CAD</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="expense-payer-select">Who paid?</label>
+                <div class="select-wrap">
+                  <select id="expense-payer-select" data-testid="expense-payer">
+                    <option value="">Add someone above first</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <fieldset class="split-fieldset">
+              <div class="split-header">
+                <legend class="field-label">Split equally between</legend>
+                <div id="split-quick-actions" class="split-actions" hidden>
+                  <button type="button" id="split-select-all" class="btn-text">Everyone</button>
+                  <button type="button" id="split-select-none" class="btn-text">Clear</button>
+                </div>
+              </div>
+              <div id="expense-split-container" data-testid="expense-split"></div>
+              <div id="split-preview" class="split-preview money" aria-live="polite"></div>
+            </fieldset>
+
+            <button type="submit" class="btn btn-signal" data-testid="add-expense">Add expense</button>
+            <div id="expense-error-slot"></div>
+          </form>
+        </section>
+      </div>
+
+      <!-- Right Column: Settle Up, Balances & Expenses List -->
+      <div class="col-stack">
+        <!-- Settle Up Section -->
+        <section class="card card-settle" aria-labelledby="settle-heading">
+          <div class="card-header">
+            <h2 id="settle-heading" class="card-title">Settle up</h2>
+            <span id="settle-summary-badge" class="card-count"></span>
+          </div>
+          <div id="settle-region"></div>
+        </section>
+
+        <!-- Balances Section -->
+        <section class="card" aria-labelledby="balances-heading">
+          <div class="card-header">
+            <h2 id="balances-heading" class="card-title">Balances</h2>
+            <span class="card-count">Paid minus share</span>
+          </div>
+          <div id="balances-region"></div>
+        </section>
+
+        <!-- Expenses List Section -->
+        <section class="card" aria-labelledby="expenses-heading">
+          <div class="card-header">
+            <h2 id="expenses-heading" class="card-title">Expenses</h2>
+            <span id="expenses-count" class="card-count">0 logged</span>
+          </div>
+          <div id="expenses-region"></div>
+        </section>
+      </div>
+    </div>
+
+    <p class="ledger-note">Saved automatically in this browser so you can close the tab and pick up later.</p>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'even_keel_trip_v1';
+      const cadFormatter = new Intl.NumberFormat('en-CA', {
+        style: 'currency',
+        currency: 'CAD'
+      });
+
+      function formatCents(cents) {
+        const normalized = Object.is(cents, -0) ? 0 : cents;
+        return cadFormatter.format(normalized / 100);
+      }
+
+      // Application state
+      let state = loadState();
+
+      // Transient UI state (not persisted)
+      let personError = '';
+      let expenseError = '';
+      // Track which people are unchecked in the split box so newly added people default to checked
+      let uncheckedSplitNames = new Set();
+
+      // DOM elements
+      const tripTotalPill = document.getElementById('trip-total-pill');
+      const resetTripBtn = document.getElementById('reset-trip-btn');
+
+      const personForm = document.getElementById('person-form');
+      const personNameInput = document.getElementById('person-name-input');
+      const personErrorSlot = document.getElementById('person-error-slot');
+      const peopleCountEl = document.getElementById('people-count');
+      const peopleListRegion = document.getElementById('people-list-region');
+
+      const expenseForm = document.getElementById('expense-form');
+      const expenseDescInput = document.getElementById('expense-desc-input');
+      const expenseAmountInput = document.getElementById('expense-amount-input');
+      const expensePayerSelect = document.getElementById('expense-payer-select');
+      const expenseSplitContainer = document.getElementById('expense-split-container');
+      const splitQuickActions = document.getElementById('split-quick-actions');
+      const splitSelectAllBtn = document.getElementById('split-select-all');
+      const splitSelectNoneBtn = document.getElementById('split-select-none');
+      const splitPreviewEl = document.getElementById('split-preview');
+      const expenseErrorSlot = document.getElementById('expense-error-slot');
+
+      const settleSummaryBadge = document.getElementById('settle-summary-badge');
+      const settleRegion = document.getElementById('settle-region');
+      const balancesRegion = document.getElementById('balances-region');
+      const expensesCountEl = document.getElementById('expenses-count');
+      const expensesRegion = document.getElementById('expenses-region');
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { people: [], expenses: [], nextId: 1 };
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.people) || !Array.isArray(parsed.expenses)) {
+            return { people: [], expenses: [], nextId: 1 };
+          }
+          const people = parsed.people.filter(p => typeof p === 'string' && p.trim().length > 0);
+          const peopleSet = new Set(people);
+          const expenses = parsed.expenses.filter(exp => {
+            return (
+              exp &&
+              typeof exp.id !== 'undefined' &&
+              typeof exp.description === 'string' &&
+              Number.isInteger(exp.amountCents) &&
+              exp.amountCents > 0 &&
+              peopleSet.has(exp.payer) &&
+              Array.isArray(exp.splitBetween) &&
+              exp.splitBetween.length > 0 &&
+              exp.splitBetween.every(name => peopleSet.has(name))
+            );
+          });
+          const maxId = expenses.reduce((max, e) => {
+            const num = typeof e.id === 'number' ? e.id : 0;
+            return num > max ? num : max;
+          }, 0);
+          const nextId = typeof parsed.nextId === 'number' && parsed.nextId > maxId ? parsed.nextId : maxId + 1;
+          return { people, expenses, nextId };
+        } catch (err) {
+          return { people: [], expenses: [], nextId: 1 };
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          // Ignore storage quota / privacy mode errors gracefully
+        }
+      }
+
+      /**
+       * Parse a user-entered dollar string into integer cents.
+       * Must be > 0 and have at most 2 decimal places.
+       */
+      function parseAmountToCents(rawValue) {
+        if (typeof rawValue !== 'string') {
+          return { ok: false, message: 'Enter an amount in Canadian dollars, like 24.50.' };
+        }
+        let cleaned = rawValue.trim();
+        if (cleaned.startsWith('$')) {
+          cleaned = cleaned.slice(1).trim();
+        }
+        cleaned = cleaned.replace(/,/g, '');
+
+        if (cleaned === '') {
+          return { ok: false, message: 'Enter how much this expense cost.' };
+        }
+
+        if (cleaned.startsWith('-')) {
+          return { ok: false, message: 'Enter an amount greater than $0.00.' };
+        }
+
+        // Match digits with optional 1 or 2 decimal places (supports "18", "18.5", "18.50", ".50")
+        if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) {
+          return { ok: false, message: 'Enter a valid dollar amount using numbers, like 18.50.' };
+        }
+
+        const parts = cleaned.split('.');
+        const wholePart = parts[0] || '0';
+        const fracPart = parts[1] || '';
+
+        if (fracPart.length > 2) {
+          return { ok: false, message: 'Use at most 2 decimal places for cents (for example, 18.50).' };
+        }
+
+        if (wholePart.length > 9) {
+          return { ok: false, message: 'That amount is too large to record.' };
+        }
+
+        const whole = parseInt(wholePart, 10);
+        const fracPadded = (fracPart + '00').slice(0, 2);
+        const frac = parseInt(fracPadded, 10);
+        const totalCents = whole * 100 + frac;
+
+        if (!Number.isSafeInteger(totalCents) || totalCents <= 0) {
+          return { ok: false, message: 'Enter an amount greater than $0.00.' };
+        }
+
+        return { ok: true, cents: totalCents };
+      }
+
+      /**
+       * Compute integer cent shares for an expense.
+       * Leftover cents go one each to the selected people in the order they were added to the trip.
+       */
+      function calculateShares(amountCents, splitNames, tripPeople) {
+        const selectedSet = new Set(splitNames);
+        const orderedParticipants = tripPeople.filter(person => selectedSet.has(person));
+        const count = orderedParticipants.length;
+        const shares = new Map();
+        if (count === 0) return shares;
+
+        const baseShare = Math.floor(amountCents / count);
+        const remainder = amountCents % count;
+
+        orderedParticipants.forEach((person, index) => {
+          const extra = index < remainder ? 1 : 0;
+          shares.set(person, baseShare + extra);
+        });
+
+        return shares;
+      }
+
+      /**
+       * Compute paid, share, and net balance in integer cents for every person on the trip.
+       */
+      function computeLedger() {
+        const paidByPerson = new Map();
+        const shareByPerson = new Map();
+
+        state.people.forEach(person => {
+          paidByPerson.set(person, 0);
+          shareByPerson.set(person, 0);
+        });
+
+        let totalTripCents = 0;
+
+        state.expenses.forEach(expense => {
+          totalTripCents += expense.amountCents;
+          if (paidByPerson.has(expense.payer)) {
+            paidByPerson.set(expense.payer, paidByPerson.get(expense.payer) + expense.amountCents);
+          }
+          const shares = calculateShares(expense.amountCents, expense.splitBetween, state.people);
+          shares.forEach((cents, person) => {
+            if (shareByPerson.has(person)) {
+              shareByPerson.set(person, shareByPerson.get(person) + cents);
+            }
+          });
+        });
+
+        const balances = state.people.map(person => {
+          const paid = paidByPerson.get(person) || 0;
+          const share = shareByPerson.get(person) || 0;
+          return {
+            person,
+            paidCents: paid,
+            shareCents: share,
+            netCents: paid - share
+          };
+        });
+
+        return { totalTripCents, balances };
+      }
+
+      /**
+       * Compute transfers to bring every balance to zero.
+       * Matching largest debtor with largest creditor guarantees at most K - 1 transfers,
+       * where K is the number of people with a non-zero balance.
+       */
+      function computeSettleTransfers(balances) {
+        const debtors = [];
+        const creditors = [];
+
+        balances.forEach((item, index) => {
+          if (item.netCents < 0) {
+            debtors.push({ person: item.person, amount: -item.netCents, order: index });
+          } else if (item.netCents > 0) {
+            creditors.push({ person: item.person, amount: item.netCents, order: index });
+          }
+        });
+
+        const transfers = [];
+
+        while (debtors.length > 0 && creditors.length > 0) {
+          // Sort descending by remaining amount, tie-breaking by trip addition order for stability
+          debtors.sort((a, b) => (b.amount - a.amount) || (a.order - b.order));
+          creditors.sort((a, b) => (b.amount - a.amount) || (a.order - b.order));
+
+          const debtor = debtors[0];
+          const creditor = creditors[0];
+          const payment = Math.min(debtor.amount, creditor.amount);
+
+          if (payment > 0) {
+            transfers.push({
+              from: debtor.person,
+              to: creditor.person,
+              cents: payment
+            });
+          }
+
+          debtor.amount -= payment;
+          creditor.amount -= payment;
+
+          if (debtor.amount === 0) debtors.shift();
+          if (creditor.amount === 0) creditors.shift();
+        }
+
+        return transfers;
+      }
+
+      // Rendering helpers
+      function renderErrorInto(slot, message) {
+        slot.innerHTML = '';
+        if (!message) return;
+        const div = document.createElement('div');
+        div.className = 'form-error';
+        div.setAttribute('data-testid', 'form-error');
+        div.setAttribute('role', 'alert');
+        div.textContent = message;
+        slot.appendChild(div);
+      }
+
+      function renderPeopleSection() {
+        const count = state.people.length;
+        peopleCountEl.textContent = count === 1 ? '1 person' : `${count} people`;
+
+        peopleListRegion.innerHTML = '';
+        if (count === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.style.marginTop = '1rem';
+          const title = document.createElement('strong');
+          title.textContent = 'No one on the trip yet';
+          const body = document.createTextNode('Add everyone who is sharing costs—even friends who have not paid for anything yet.');
+          empty.appendChild(title);
+          empty.appendChild(body);
+          peopleListRegion.appendChild(empty);
+          return;
+        }
+
+        const ul = document.createElement('ul');
+        ul.className = 'people-list';
+        ul.setAttribute('aria-label', 'People on the trip');
+
+        state.people.forEach(name => {
+          const li = document.createElement('li');
+          li.className = 'person-chip';
+          li.setAttribute('data-testid', 'person');
+
+          const avatar = document.createElement('span');
+          avatar.className = 'person-avatar';
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.textContent = name.charAt(0).toUpperCase();
+
+          const span = document.createElement('span');
+          span.className = 'person-chip-name';
+          span.textContent = name;
+
+          li.appendChild(avatar);
+          li.appendChild(span);
+          ul.appendChild(li);
+        });
+
+        peopleListRegion.appendChild(ul);
+      }
+
+      function renderExpenseFormControls() {
+        const previousPayer = expensePayerSelect.value;
+        expensePayerSelect.innerHTML = '';
+
+        if (state.people.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Add someone above first';
+          expensePayerSelect.appendChild(opt);
+        } else {
+          state.people.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            expensePayerSelect.appendChild(opt);
+          });
+          if (state.people.includes(previousPayer)) {
+            expensePayerSelect.value = previousPayer;
+          } else {
+            expensePayerSelect.value = state.people[0];
+          }
+        }
+
+        // Render split checkboxes inside data-testid="expense-split"
+        expenseSplitContainer.innerHTML = '';
+        if (state.people.length === 0) {
+          splitQuickActions.hidden = true;
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = 'Once you add people to the trip, they will appear here, selected by default.';
+          expenseSplitContainer.appendChild(empty);
+          splitPreviewEl.textContent = '';
+          return;
+        }
+
+        splitQuickActions.hidden = state.people.length < 2;
+
+        const grid = document.createElement('div');
+        grid.className = 'split-grid';
+
+        state.people.forEach(name => {
+          const label = document.createElement('label');
+          label.className = 'split-option';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.name = 'expense-split-person';
+          checkbox.value = name;
+          checkbox.checked = !uncheckedSplitNames.has(name);
+
+          checkbox.addEventListener('change', () => {
+            if (checkbox.checked) {
+              uncheckedSplitNames.delete(name);
+            } else {
+              uncheckedSplitNames.add(name);
+            }
+            if (expenseError) {
+              expenseError = '';
+              renderErrorInto(expenseErrorSlot, '');
+            }
+            updateSplitPreview();
+          });
+
+          const text = document.createElement('span');
+          text.className = 'split-option-name';
+          text.textContent = name;
+
+          label.appendChild(checkbox);
+          label.appendChild(text);
+          grid.appendChild(label);
+        });
+
+        expenseSplitContainer.appendChild(grid);
+        updateSplitPreview();
+      }
+
+      function getSelectedSplitPeople() {
+        const checkboxes = expenseSplitContainer.querySelectorAll('input[type="checkbox"]');
+        const selected = [];
+        checkboxes.forEach(cb => {
+          if (cb.checked) selected.push(cb.value);
+        });
+        return selected;
+      }
+
+      function updateSplitPreview() {
+        if (state.people.length === 0) {
+          splitPreviewEl.textContent = '';
+          return;
+        }
+        const selected = getSelectedSplitPeople();
+        if (selected.length === 0) {
+          splitPreviewEl.textContent = 'Select at least one person for this split.';
+          return;
+        }
+
+        const parsed = parseAmountToCents(expenseAmountInput.value);
+        if (!parsed.ok) {
+          splitPreviewEl.textContent = selected.length === state.people.length
+            ? `Splitting equally between everyone (${selected.length}).`
+            : `Splitting equally between ${selected.length} of ${state.people.length} people.`;
+          return;
+        }
+
+        const base = Math.floor(parsed.cents / selected.length);
+        const rem = parsed.cents % selected.length;
+        if (rem === 0) {
+          splitPreviewEl.textContent = `${formatCents(base)} each (${selected.length} ${selected.length === 1 ? 'person' : 'people'}).`;
+        } else {
+          splitPreviewEl.textContent = `${formatCents(base)}–${formatCents(base + 1)} each so the cents add up to ${formatCents(parsed.cents)}.`;
+        }
+      }
+
+      function renderSettleUp(balances, transfers) {
+        settleRegion.innerHTML = '';
+
+        if (state.people.length === 0) {
+          settleSummaryBadge.textContent = '';
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          const title = document.createElement('strong');
+          title.textContent = 'Nothing to settle yet';
+          const body = document.createTextNode('Add your group and log expenses to see the simplest way to square up.');
+          empty.appendChild(title);
+          empty.appendChild(body);
+          settleRegion.appendChild(empty);
+          return;
+        }
+
+        if (state.expenses.length === 0) {
+          settleSummaryBadge.textContent = 'All even';
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          const title = document.createElement('strong');
+          title.textContent = 'Everyone is at $0.00';
+          const body = document.createTextNode('Log your first shared cost to see who pays whom.');
+          empty.appendChild(title);
+          empty.appendChild(body);
+          settleRegion.appendChild(empty);
+          return;
+        }
+
+        if (transfers.length === 0) {
+          settleSummaryBadge.textContent = '0 transfers';
+          const banner = document.createElement('div');
+          banner.className = 'all-square-banner';
+          banner.innerHTML = '<span><strong>Everyone is even.</strong> Every share matches what each person paid—no transfers needed.</span>';
+          settleRegion.appendChild(banner);
+          return;
+        }
+
+        settleSummaryBadge.textContent = transfers.length === 1 ? '1 transfer' : `${transfers.length} transfers`;
+
+        const ul = document.createElement('ul');
+        ul.className = 'transfer-list';
+        ul.setAttribute('aria-label', 'Transfers to settle up');
+
+        transfers.forEach(t => {
+          const li = document.createElement('li');
+          li.className = 'transfer-item';
+          li.setAttribute('data-testid', 'transfer');
+          li.setAttribute('data-from', t.from);
+          li.setAttribute('data-to', t.to);
+          li.setAttribute('data-cents', String(t.cents));
+
+          const parties = document.createElement('div');
+          parties.className = 'transfer-parties';
+
+          const fromSpan = document.createElement('span');
+          fromSpan.className = 'transfer-name';
+          fromSpan.textContent = t.from;
+
+          const verbSpan = document.createElement('span');
+          verbSpan.className = 'transfer-verb';
+          verbSpan.textContent = 'pays';
+
+          const toSpan = document.createElement('span');
+          toSpan.className = 'transfer-name';
+          toSpan.textContent = t.to;
+
+          parties.appendChild(fromSpan);
+          parties.appendChild(verbSpan);
+          parties.appendChild(toSpan);
+
+          const amount = document.createElement('div');
+          amount.className = 'transfer-amount money';
+          amount.textContent = formatCents(t.cents);
+
+          li.appendChild(parties);
+          li.appendChild(amount);
+          ul.appendChild(li);
+        });
+
+        settleRegion.appendChild(ul);
+      }
+
+      function renderBalances(balances) {
+        balancesRegion.innerHTML = '';
+
+        if (state.people.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = 'Each person’s total paid, share, and net balance will show up here once you add people.';
+          balancesRegion.appendChild(empty);
+          return;
+        }
+
+        const ul = document.createElement('ul');
+        ul.className = 'balance-list';
+        ul.setAttribute('aria-label', 'Each person’s balance');
+
+        balances.forEach(item => {
+          const li = document.createElement('li');
+          let toneClass = 'balance-even';
+          let statusLabel = 'Even';
+          let formattedNet = formatCents(0);
+
+          if (item.netCents > 0) {
+            toneClass = 'balance-positive';
+            statusLabel = 'Owed back';
+            formattedNet = '+' + formatCents(item.netCents);
+          } else if (item.netCents < 0) {
+            toneClass = 'balance-negative';
+            statusLabel = 'Owes';
+            formattedNet = formatCents(item.netCents);
+          }
+
+          li.className = `balance-row ${toneClass}`;
+          li.setAttribute('data-testid', 'balance');
+          li.setAttribute('data-person', item.person);
+          li.setAttribute('data-cents', String(item.netCents));
+
+          const info = document.createElement('div');
+          info.className = 'balance-person-info';
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'balance-name';
+          nameEl.textContent = item.person;
+
+          const detailEl = document.createElement('div');
+          detailEl.className = 'balance-detail money';
+          detailEl.textContent = `Paid ${formatCents(item.paidCents)} · Share ${formatCents(item.shareCents)}`;
+
+          info.appendChild(nameEl);
+          info.appendChild(detailEl);
+
+          const figure = document.createElement('div');
+          figure.className = 'balance-figure';
+
+          const amountEl = document.createElement('span');
+          amountEl.className = 'balance-amount money';
+          amountEl.textContent = formattedNet;
+
+          const statusEl = document.createElement('span');
+          statusEl.className = 'balance-status';
+          statusEl.textContent = statusLabel;
+
+          figure.appendChild(amountEl);
+          figure.appendChild(statusEl);
+
+          li.appendChild(info);
+          li.appendChild(figure);
+          ul.appendChild(li);
+        });
+
+        balancesRegion.appendChild(ul);
+      }
+
+      function renderExpensesList() {
+        const count = state.expenses.length;
+        expensesCountEl.textContent = `${count} logged`;
+        expensesRegion.innerHTML = '';
+
+        if (count === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          const title = document.createElement('strong');
+          title.textContent = 'No expenses logged yet';
+          const body = document.createTextNode(
+            state.people.length === 0
+              ? 'Add the people on the trip on the left, then start logging shared costs.'
+              : 'When someone picks up dinner, gas, or groceries, log it to keep a running tally.'
+          );
+          empty.appendChild(title);
+          empty.appendChild(body);
+          expensesRegion.appendChild(empty);
+          return;
+        }
+
+        const ul = document.createElement('ul');
+        ul.className = 'expense-list';
+        ul.setAttribute('aria-label', 'Logged expenses, newest first');
+
+        // Render newest first
+        const newestFirst = [...state.expenses].reverse();
+
+        newestFirst.forEach(expense => {
+          const li = document.createElement('li');
+          li.className = 'expense-item';
+          li.setAttribute('data-testid', 'expense');
+
+          const top = document.createElement('div');
+          top.className = 'expense-top';
+
+          const desc = document.createElement('div');
+          desc.className = 'expense-desc';
+          desc.textContent = expense.description;
+
+          const amt = document.createElement('div');
+          amt.className = 'expense-amount money';
+          amt.textContent = formatCents(expense.amountCents);
+
+          top.appendChild(desc);
+          top.appendChild(amt);
+
+          const bottom = document.createElement('div');
+          bottom.className = 'expense-bottom';
+
+          const meta = document.createElement('div');
+          meta.className = 'expense-meta';
+
+          // Keep split names in trip order for clarity
+          const splitSet = new Set(expense.splitBetween);
+          const orderedSplit = state.people.filter(p => splitSet.has(p));
+
+          const paidStrong = document.createElement('strong');
+          paidStrong.textContent = expense.payer;
+
+          meta.appendChild(document.createTextNode('Paid by '));
+          meta.appendChild(paidStrong);
+          meta.appendChild(document.createTextNode(' · Split between '));
+
+          const splitSpan = document.createElement('span');
+          splitSpan.textContent = orderedSplit.join(', ');
+          meta.appendChild(splitSpan);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-delete';
+          delBtn.setAttribute('data-testid', 'delete-expense');
+          delBtn.setAttribute('aria-label', `Remove expense: ${expense.description}`);
+          delBtn.textContent = 'Remove';
+          delBtn.addEventListener('click', () => {
+            removeExpense(expense.id);
+          });
+
+          bottom.appendChild(meta);
+          bottom.appendChild(delBtn);
+
+          li.appendChild(top);
+          li.appendChild(bottom);
+          ul.appendChild(li);
+        });
+
+        expensesRegion.appendChild(ul);
+      }
+
+      function renderAll(options = { rebuildFormControls: true }) {
+        const { totalTripCents, balances } = computeLedger();
+        const transfers = computeSettleTransfers(balances);
+
+        tripTotalPill.textContent = `Trip total: ${formatCents(totalTripCents)}`;
+        resetTripBtn.hidden = state.people.length === 0 && state.expenses.length === 0;
+
+        renderPeopleSection();
+        if (options.rebuildFormControls) {
+          renderExpenseFormControls();
+        }
+        renderErrorInto(personErrorSlot, personError);
+        renderErrorInto(expenseErrorSlot, expenseError);
+        renderSettleUp(balances, transfers);
+        renderBalances(balances);
+        renderExpensesList();
+      }
+
+      // Actions & Event Handlers
+      personForm.addEventListener('submit', event => {
+        event.preventDefault();
+        const rawName = personNameInput.value;
+        const trimmed = rawName.trim();
+
+        if (!trimmed) {
+          personError = 'Enter a name to add someone to the trip.';
+          renderErrorInto(personErrorSlot, personError);
+          personNameInput.focus();
+          return;
+        }
+
+        const duplicate = state.people.find(existing => existing.toLowerCase() === trimmed.toLowerCase());
+        if (duplicate) {
+          personError = `${duplicate} is already on this trip. Use a nickname or last initial so you can tell them apart.`;
+          renderErrorInto(personErrorSlot, personError);
+          personNameInput.focus();
+          return;
+        }
+
+        personError = '';
+        // If another form had an error complaining about missing people, clear it now
+        if (expenseError && state.people.length === 0) {
+          expenseError = '';
+        }
+
+        state.people.push(trimmed);
+        saveState();
+
+        personNameInput.value = '';
+        renderAll({ rebuildFormControls: true });
+        personNameInput.focus();
+      });
+
+      personNameInput.addEventListener('input', () => {
+        if (personError) {
+          personError = '';
+          renderErrorInto(personErrorSlot, '');
+        }
+      });
+
+      expenseForm.addEventListener('submit', event => {
+        event.preventDefault();
+
+        if (state.people.length === 0) {
+          expenseError = 'Add at least one person to the trip before logging an expense.';
+          renderErrorInto(expenseErrorSlot, expenseError);
+          personNameInput.focus();
+          return;
+        }
+
+        const desc = expenseDescInput.value.trim();
+        if (!desc) {
+          expenseError = 'Enter a short description of what this expense was for.';
+          renderErrorInto(expenseErrorSlot, expenseError);
+          expenseDescInput.focus();
+          return;
+        }
+
+        const parsedAmount = parseAmountToCents(expenseAmountInput.value);
+        if (!parsedAmount.ok) {
+          expenseError = parsedAmount.message;
+          renderErrorInto(expenseErrorSlot, expenseError);
+          expenseAmountInput.focus();
+          return;
+        }
+
+        const payer = expensePayerSelect.value;
+        if (!payer || !state.people.includes(payer)) {
+          expenseError = 'Choose who paid for this expense.';
+          renderErrorInto(expenseErrorSlot, expenseError);
+          expensePayerSelect.focus();
+          return;
+        }
+
+        const selectedPeople = getSelectedSplitPeople();
+        if (selectedPeople.length === 0) {
+          expenseError = 'Select at least one person to split this expense between.';
+          renderErrorInto(expenseErrorSlot, expenseError);
+          const firstCheckbox = expenseSplitContainer.querySelector('input[type="checkbox"]');
+          if (firstCheckbox) firstCheckbox.focus();
+          return;
+        }
+
+        // Valid expense: store in trip order
+        const selectedSet = new Set(selectedPeople);
+        const orderedSplit = state.people.filter(p => selectedSet.has(p));
+
+        state.expenses.push({
+          id: state.nextId++,
+          description: desc,
+          amountCents: parsedAmount.cents,
+          payer,
+          splitBetween: orderedSplit
+        });
+
+        expenseError = '';
+        uncheckedSplitNames.clear(); // Reset split selection to everyone by default for the next expense
+        saveState();
+
+        expenseDescInput.value = '';
+        expenseAmountInput.value = '';
+        // Keep the current payer or reset cleanly while rebuilding checkboxes
+        renderAll({ rebuildFormControls: true });
+        expenseDescInput.focus();
+      });
+
+      expenseDescInput.addEventListener('input', () => {
+        if (expenseError) {
+          expenseError = '';
+          renderErrorInto(expenseErrorSlot, '');
+        }
+      });
+
+      expenseAmountInput.addEventListener('input', () => {
+        if (expenseError) {
+          expenseError = '';
+          renderErrorInto(expenseErrorSlot, '');
+        }
+        updateSplitPreview();
+      });
+
+      expensePayerSelect.addEventListener('change', () => {
+        if (expenseError) {
+          expenseError = '';
+          renderErrorInto(expenseErrorSlot, '');
+        }
+      });
+
+      splitSelectAllBtn.addEventListener('click', () => {
+        uncheckedSplitNames.clear();
+        const checkboxes = expenseSplitContainer.querySelectorAll('input[type="checkbox"]');
+        checkboxes.forEach(cb => {
+          cb.checked = true;
+        });
+        if (expenseError) {
+          expenseError = '';
+          renderErrorInto(expenseErrorSlot, '');
+        }
+        updateSplitPreview();
+      });
+
+      splitSelectNoneBtn.addEventListener('click', () => {
+        state.people.forEach(name => uncheckedSplitNames.add(name));
+        const checkboxes = expenseSplitContainer.querySelectorAll('input[type="checkbox"]');
+        checkboxes.forEach(cb => {
+          cb.checked = false;
+        });
+        updateSplitPreview();
+      });
+
+      function removeExpense(expenseId) {
+        state.expenses = state.expenses.filter(exp => exp.id !== expenseId);
+        saveState();
+        // Keep whatever the user may currently be typing in the expense form
+        renderAll({ rebuildFormControls: false });
+      }
+
+      resetTripBtn.addEventListener('click', () => {
+        const confirmed = window.confirm('Clear all people and expenses and start a fresh trip?');
+        if (!confirmed) return;
+        state = { people: [], expenses: [], nextId: 1 };
+        personError = '';
+        expenseError = '';
+        uncheckedSplitNames.clear();
+        personNameInput.value = '';
+        expenseDescInput.value = '';
+        expenseAmountInput.value = '';
+        saveState();
+        renderAll({ rebuildFormControls: true });
+        personNameInput.focus();
+      });
+
+      // Initial render
+      renderAll({ rebuildFormControls: true });
+    })();
+  </script>
+</body>
+</html>
