@@ -95,6 +95,7 @@ header(fig, "The judges agree on the top and the bottom, and split on the middle
        f"Share of comparisons each model won against the other models (ties count half). Judges: apps made at\nhigh effort, {N_CROSS} comparisons per model each. Ian: {len(NEW)} open blind votes from Nov 30, at every effort level.",
        f"Bar: range across the {nj} judges. {len(VMODELS)} models, {len(runs)} apps. "
        + (f"Ian has no votes on {' or '.join(VLABEL[m] for m in NO_IAN)}." if NO_IAN else "")
+       + (f"\nOpus 5.5: the judges' figures are for its December apps (Dec 17); Ian's votes were on its October apps." if OPUS_DECEMBER else "")
        + f"\nIan's Gemini lead here was tested on a {len(ballot_block('G'))}-pair ballot on Dec 13 and not confirmed. " + SRC)
 legend_row(fig, [(f"{nj.capitalize()} LLM judges: mean, with their range", S1), ("Ian's blind votes", S2)], 1.08)
 fig.savefig(OUT / "1-models.png", dpi=DPI); plt.close(fig)
@@ -131,8 +132,9 @@ fig.savefig(OUT / "2-effort-by-model.png", dpi=DPI); plt.close(fig)
 
 # 3. Does a judge favour its own model?
 groups = [JUDGE_LABEL[j] for j in JUDGES]
-own = [100 * rates[j][JUDGE_MODEL[j]][0] for j in JUDGES]
-others = [100 * st.mean(rates[k][JUDGE_MODEL[j]][0] for k in JUDGES if k != j) for j in JUDGES]
+rates_oct = {j: model_rates(SCHEDULE_OCTOBER[j]) for j in JUDGES}   # rule 3 uses the round's apps
+own = [100 * rates_oct[j][JUDGE_MODEL[j]][0] for j in JUDGES]
+others = [100 * st.mean(rates_oct[k][JUDGE_MODEL[j]][0] for k in JUDGES if k != j) for j in JUDGES]
 H = 4.6
 fig = plt.figure(figsize=(W_IN, H), dpi=DPI); ax = fig.add_axes((0.07, 0.15, 0.91, 0.47))
 ax.set_xlim(-0.6, len(groups) - 0.4); ax.set_ylim(0, 100)
@@ -156,7 +158,7 @@ fig.savefig(OUT / "3-own-model.png", dpi=DPI); plt.close(fig)
 
 # 4. Cost and preference
 hi = lambda m: "high" if of_setting(f"{m}__high") else "default"
-cost = {m: st.median(r["cost_std"] for r in of_setting(f"{m}__{hi(m)}")) for m in VMODELS}
+cost = {m: cost_high(m) for m in VMODELS}
 H = 5.4
 fig = plt.figure(figsize=(W_IN, H), dpi=DPI); ax = fig.add_axes((0.085, 0.14, 0.885, 0.62))
 ax.set_xscale("log"); ax.set_xlim(0.005, 4.5); ax.set_ylim(0, 100)
@@ -178,7 +180,8 @@ ten = [m for m in VMODELS if cost[m] >= 0.10]
 header(fig, "Above 10 cents an app, price was a weak guide to preference",
        f"Cost per app against the share of comparisons won (mean of the {nj} judges, high effort).\nRank correlation: {spearman([cost[m] for m in VMODELS], [judge_mean(m) for m in VMODELS]):.2f} across all {len(VMODELS)} models, "
        f"{spearman([cost[m] for m in ten], [judge_mean(m) for m in ten]):.2f} among the {len(ten)} that cost 10 cents or more.",
-       f"Qwen3 Coder Next at its one level. {SRC}")
+       (f"December apps: Opus 5.5's share and cost, Sonnet 5.5's cost. " if OPUS_DECEMBER else "")
+       + f"Qwen3 Coder Next at its one level. {SRC}")
 fig.savefig(OUT / "4-cost-vs-preference.png", dpi=DPI); plt.close(fig)
 
 # 5. Ranks against a public leaderboard
@@ -214,7 +217,7 @@ header(fig, f"Three rankings of the same {len(shared)} models: {nj} judges, Aren
        f"Rank among the {len(shared)} models that also appear on Arena's WebDev leaderboard (1 at the top).\nNot like for like: Arena has its own prompts, many voters and mostly higher effort settings.",
        f"Arena overall board, dated Dec 15, 2026; Sonnet 5.5 at High, Kimi as K3.1 Pro. GPT-6.3 Astra (Arena #1) and Fable 5.2 are left out:\n"
        f"Ian's open votes came before them. Ian's Gemini ranks come from the Nov 30 open votes; a {len(ballot_block('G'))}-pair ballot on Dec 13 did not\n"
-       f"confirm that lead. {SRC}")
+       f"confirm that lead.{' The judges rank Opus 5.5 on its December apps.' if OPUS_DECEMBER else ''} {SRC}")
 legend_row(fig, [("Claude", S1), ("Gemini", S2), ("GPT-6", S3), ("Grok, Kimi, GLM", QUIET)], 1.08)
 fig.savefig(OUT / "5-public-leaderboard.png", dpi=DPI); plt.close(fig)
 print(f"Figures written to {OUT}")

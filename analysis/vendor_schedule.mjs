@@ -7,6 +7,7 @@
 //   every pair of cells (3d)                                   2   (pairwise.per_cell_pair)
 //   within-model, the models step 3f ran with --pairs 5        5
 //   within-model, Gemini 4 Carbon (3 levels; rule 2 needs 30) 10   (Ian, 2026-12-12)
+//   within-model, the four original Claude models               5   (follow-up A, decided 2026-12-16 before its data)
 // Each pair of cells has its own seed, so a larger k only adds pairs after the first ones.
 import path from "node:path";
 import { loadConfig, existingRuns, shortModel } from "../src/config.mjs";
@@ -17,6 +18,7 @@ import { readJson } from "../src/util.mjs";
 const WITHIN_K = {
   "claude-fable-5-2": 5, "gpt-6.2-sol": 5, "gpt-6-luna": 5, "gpt-6.2-astra": 5, "gpt-6.3-astra": 5, "grok-4.7": 5,
   "kimi-k3.1": 5, "glm-5": 5, "gpt-oss-120b": 5, "gemini-4-neon": 5, "gemini-4-carbon": 10,
+  "claude-fable-5-1": 5, "claude-opus-5-5": 5, "claude-sonnet-5-5": 5, "claude-haiku-5-5": 5,
 };
 
 const cfg = loadConfig(path.join(import.meta.dirname, "..", "bench.vendors.yaml"));

@@ -8,6 +8,8 @@ See vendor_lib.py for the three sets of comparisons (SCHEDULE, NEW, VOTED).
 """
 import collections, itertools, re, statistics as st
 from vendor_lib import *
+import vendor_lib as _VL
+from vendor_lib import _dec_keys as _VL_dec_keys
 
 pct = lambda x: f"{100 * x:.0f}%"
 med = lambda xs: st.median(xs) if xs else None
@@ -57,9 +59,10 @@ for a, b in itertools.combinations(JUDGES, 2):
     sh = [k for k in da if "tie" not in (da[k], db[k])]
     print(f"  {JUDGE_LABEL[a]} and {JUDGE_LABEL[b]} picked the same app in {sum(da[k] == db[k] for k in sh)}/{len(sh)} = {pct(sum(da[k] == db[k] for k in sh) / len(sh))} of schedule pairs where both picked a side")
 
-head("Does a judge favour its own model? (schedule, cross-model)")
+head("Does a judge favour its own model? (schedule, cross-model; own-model lines on the round's apps, as rule 3 uses; groups current)")
+rates_oct = {j: model_rates(SCHEDULE_OCTOBER[j]) for j in JUDGES}
 for j in JUDGES:
-    m = JUDGE_MODEL[j]; own = rates[j][m][0]; others = [rates[k][m][0] for k in JUDGES if k != j]
+    m = JUDGE_MODEL[j]; own = rates_oct[j][m][0]; others = [rates_oct[k][m][0] for k in JUDGES if k != j]
     print(f"{VLABEL[m]:12} own judge {pct(own)}, the others {', '.join(pct(x) for x in others)} (mean {pct(st.mean(others))}), difference {100 * (own - st.mean(others)):+.0f} points")
 print("Anthropic models as a group:", {JUDGE_LABEL[j]: pct(vend(SCHEDULE[j])["Anthropic"][0]) for j in JUDGES})
 print("OpenAI models as a group:  ", {JUDGE_LABEL[j]: pct(vend(SCHEDULE[j])["OpenAI"][0]) for j in JUDGES})
@@ -106,6 +109,19 @@ pool = lambda ms, g: [higher_effort_share([v for v in within(SCHEDULE[j]) if mod
 for name, ms in (("Claude models", [m for m in VMODELS if VENDOR[m] == "Anthropic"]), ("other vendors' models", [m for m in VMODELS if VENDOR[m] != "Anthropic"])):
     for g in (1, 2, 3):
         r = pool(ms, g); print(f"  {name}, {g} level(s) apart: {[pct(x[0]) for x in r]} of {r[0][1]} pairs; mean {pct(st.mean(x[0] for x in r))}")
+
+head("Follow-up C: Opus 5.5 on its December apps (same 30 schedule pairs, same opponents)")
+if OPUS_DEC_COMPLETE:
+    dec = {j: model_rates([v for v in JV_DEC[j] if pair_key(v) in _VL_dec_keys])["opus-5-5"] for j in JUDGES}
+    octo = {j: model_rates([v for v in SCHEDULE_OCTOBER[j] if pair_key(v) in _VL_dec_keys])["opus-5-5"] for j in JUDGES}
+    print("December apps:", {JUDGE_LABEL[j]: f"{pct(dec[j][0])} of {dec[j][1]}" for j in JUDGES}, "mean", pct(st.mean(x[0] for x in dec.values())))
+    print("October apps: ", {JUDGE_LABEL[j]: f"{pct(octo[j][0])} of {octo[j][1]}" for j in JUDGES}, "mean", pct(st.mean(x[0] for x in octo.values())))
+    print(f"this run's numbers use {'December' if OPUS_DECEMBER else 'October'}'s Opus 5.5 apps in the schedule (OPUS_APPS=october for the round's)")
+    print("median cost per app at high, December apps: Opus 5.5 $%.3f, Sonnet 5.5 $%.3f" % tuple(
+        st.median(r["cost_std"] for i, r in _VL._dec_runs.items() if i.startswith(f"{m}__high__") and int(i[-2:]) >= 6) for m in ("opus-5-5", "sonnet-5-5")))
+else:
+    print("not all five judges have all 30 pairs yet: the schedule uses October's Opus 5.5 apps")
+
 
 head("Every setting: median cost at standard prices (USD), median time of timed runs, thinking tokens, tests, owing")
 for m in order:
@@ -167,7 +183,7 @@ for i, m in enumerate(shared): print(f"  {VLABEL[m]:18}" + "".join(f"{c[i]:>5}" 
 
 head("Cost and preference (median cost per app at high effort, standard prices; mean of judges)")
 hi = lambda m: "high" if of_setting(f"{m}__high") else "default"
-cst = {m: med([r["cost_std"] for r in of_setting(f"{m}__{hi(m)}")]) for m in VMODELS}
+cst = {m: cost_high(m) for m in VMODELS}
 print({VLABEL[m]: f"${cst[m]:.3f}, {pct(judge_mean(m))}" for m in order})
 print(f"Spearman, cost vs preference, all {len(VMODELS)}: {spearman([cst[m] for m in VMODELS], [judge_mean(m) for m in VMODELS]):.2f}")
 ten = [m for m in VMODELS if cst[m] >= 0.10]
@@ -206,7 +222,7 @@ for m in ("grok-4-7", "kimi-k3-1", "gemini-4-carbon"):
           f"Ian (block E): {'no votes yet' if ian_r is None else f'{pct(ian_r)} of {ian_n} (higher level won {split[0]}, lost {split[1]}, tied {split[2]})'} -> "
           f"{'more effort hurt ' + VLABEL[m] + ' stays' if keep else 'no clear benefit'}{'' if BALLOT else ' (provisional: no ballot votes yet)'}")
 print("Rule 3 (home bias): own judge's cross-model rate minus the other judges' mean")
-rates_ = {j: model_rates(SCHEDULE[j]) for j in JUDGES}
+rates_ = {j: model_rates(SCHEDULE_OCTOBER[j]) for j in JUDGES}   # the rules use the round's apps
 for j in JUDGES:
     m = JUDGE_MODEL[j]
     if m not in VMODELS: continue
@@ -270,12 +286,14 @@ ci = lambda xs: f"{pct(q(xs, 0.025))}-{pct(q(xs, 0.975))}"
 company = lambda m: VENDOR[m].split(" (")[0]
 J_CO = {j: company(JUDGE_MODEL[j]) for j in JUDGES}
 CR = {j: cross(SCHEDULE[j]) for j in JUDGES}
+CR_OCT = {j: cross(SCHEDULE_OCTOBER[j]) for j in JUDGES}   # home-bias gaps: the round's apps, as rule 3 uses
 WI = {j: within(SCHEDULE[j]) for j in JUDGES}
 top4, bottom3 = [], []
 bm, brank, beff, bgap = collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
 for _ in range(B):
     w = _draw()
     rr = {j: _rates(CR[j], w) for j in JUDGES}
+    ro = rr if CR_OCT == CR else {j: _rates(CR_OCT[j], w) for j in JUDGES}
     means = {m: st.mean(rr[j][m] for j in JUDGES) for m in VMODELS if all(m in rr[j] for j in JUDGES)}
     for m, x in means.items(): bm[m].append(x)
     _o = sorted(means, key=lambda m: -means[m])
@@ -286,7 +304,7 @@ for _ in range(B):
         if all(x is not None for x in xs): beff[m].append(st.mean(xs))
     for j in JUDGES:
         m = JUDGE_MODEL[j]
-        if all(m in rr[k] for k in JUDGES): bgap[j].append(rr[j][m] - st.mean(rr[k][m] for k in JUDGES if k != j))
+        if all(m in ro[k] for k in JUDGES): bgap[j].append(ro[j][m] - st.mean(ro[k][m] for k in JUDGES if k != j))
 print(f"Models, mean of the five judges with a 95% interval ({B} resamples of each model's apps), and how often each rank came up:")
 for m in order:
     rk = brank[m]
@@ -300,7 +318,7 @@ for m in sorted(beff, key=lambda m: -st.mean(effort_share(SCHEDULE[j], m)[0] for
 print("Home bias, own judge minus the other four, with a 95% interval:")
 for j in JUDGES:
     m = JUDGE_MODEL[j]
-    print(f"  {JUDGE_LABEL[j]:14} on {VLABEL[m]:14}{100 * (rates[j][m][0] - st.mean(rates[k][m][0] for k in JUDGES if k != j)):+.0f} points  "
+    print(f"  {JUDGE_LABEL[j]:14} on {VLABEL[m]:14}{100 * (rates_oct[j][m][0] - st.mean(rates_oct[k][m][0] for k in JUDGES if k != j)):+.0f} points  "
           f"({100 * q(bgap[j], 0.025):+.0f} to {100 * q(bgap[j], 0.975):+.0f})")
 
 # Each judge's view of its own company's models removed: a model's mean is over the judges from other companies.
@@ -354,9 +372,9 @@ def rules23(S):
         out.append(f"{JUDGE_LABEL[j]} home gap {100 * (rr[j][m][0] - st.mean(rr[k][m][0] for k in JUDGES if k != j)):+.0f}")
     return out
 _ballot_keys = set(BALLOT_BLOCK)
-ALT = {"as used (planned pairs, ballot pairs kept)": SCHEDULE,
+ALT = {"as used (planned pairs, ballot pairs kept)": SCHEDULE_OCTOBER,
        "before Dec 12 (every pair all five judges compared)": {j: [v for v in vs if pair_key(v) in _VL._all_judges and pair_key(v) not in _VL._voted] for j, vs in JV.items()},
-       "ballot pairs dropped too": {j: [v for v in vs if pair_key(v) not in _ballot_keys] for j, vs in SCHEDULE.items()}}
+       "ballot pairs dropped too": {j: [v for v in vs if pair_key(v) not in _ballot_keys] for j, vs in SCHEDULE_OCTOBER.items()}}
 print("Rules 2 and 3 under the Dec 12 analysis choices and their alternatives (Ian's block E votes as above):")
 for name, S in ALT.items():
     print(f"  {name}:"); [print(f"    {line}") for line in rules23(S)]

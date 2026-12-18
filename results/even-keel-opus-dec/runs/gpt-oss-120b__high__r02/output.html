@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Even Keel</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --color-primary: #1F3A4D; /* Harbour */
+      --color-accent: #C2462B;  /* Signal */
+      --color-bg: #ffffff;
+      --color-text: #212529;
+      --color-success: #2E7D32;
+      --color-error: #C2462B;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Roboto', sans-serif;
+      background: var(--color-bg);
+      color: var(--color-text);
+      line-height: 1.5;
+    }
+    h1, h2 {
+      font-family: 'Montserrat', sans-serif;
+      margin-top: 0;
+    }
+    h1 { font-size: 1.8rem; color: var(--color-primary); }
+    h2 { font-size: 1.4rem; color: var(--color-primary); }
+    main { max-width: 800px; margin: 0 auto; padding: 1rem; }
+    .section {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+      background: #fafafa;
+    }
+    form { display: grid; gap: 0.5rem; }
+    label { font-weight: 500; }
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 0.4rem;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      font-size: 1rem;
+    }
+    input[type="checkbox"] { margin-right: 0.3rem; }
+    button {
+      background: var(--color-accent);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 0.5rem 1rem;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:hover:not(:disabled) { background: #a7331d; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+    .error { color: var(--color-error); font-size: 0.9rem; }
+    ul { list-style: none; padding-left: 0; }
+    li { margin-bottom: 0.5rem; }
+    .expense-item {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      padding: 0.5rem;
+      background: #fff;
+    }
+    .expense-item button {
+      align-self: flex-end;
+      margin-top: 0.5rem;
+      background: #d9534f;
+    }
+    .expense-item button:hover { background: #c9302c; }
+    .balance-positive { color: var(--color-success); }
+    .balance-negative { color: var(--color-error); }
+    @media (min-width: 600px) {
+      .section form { grid-template-columns: 1fr 1fr; align-items: end; }
+      .section form > .full-width { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+<main data-testid="app">
+  <h1>Even Keel</h1>
+
+  <section class="section" id="people-section">
+    <h2>People</h2>
+    <form id="person-form">
+      <div class="full-width">
+        <label for="person-name">Name</label>
+        <input type="text" id="person-name" data-testid="person-name" autocomplete="off">
+      </div>
+      <div class="full-width">
+        <button type="submit" data-testid="add-person">Add Person</button>
+      </div>
+      <div class="error" data-testid="form-error" hidden></div>
+    </form>
+    <ul id="people-list"></ul>
+  </section>
+
+  <section class="section" id="expense-section">
+    <h2>Expenses</h2>
+    <form id="expense-form">
+      <div class="full-width">
+        <label for="expense-desc">Description</label>
+        <input type="text" id="expense-desc" data-testid="expense-desc" autocomplete="off">
+      </div>
+      <div class="full-width">
+        <label for="expense-amount">Amount (CAD)</label>
+        <input type="number" id="expense-amount" data-testid="expense-amount" step="0.01" min="0">
+      </div>
+      <div class="full-width">
+        <label for="expense-payer">Paid by</label>
+        <select id="expense-payer" data-testid="expense-payer"></select>
+      </div>
+      <fieldset class="full-width">
+        <legend>Split between</legend>
+        <div id="expense-split" data-testid="expense-split"></div>
+      </fieldset>
+      <div class="full-width">
+        <button type="submit" data-testid="add-expense">Add Expense</button>
+      </div>
+      <div class="error" data-testid="form-error" hidden></div>
+    </form>
+    <ul id="expenses-list"></ul>
+  </section>
+
+  <section class="section" id="balance-section">
+    <h2>Balances</h2>
+    <ul id="balances-list"></ul>
+  </section>
+
+  <section class="section" id="settleup-section">
+    <h2>Settle Up</h2>
+    <ul id="settleup-list"></ul>
+  </section>
+</main>
+
+<script>
+  // Storage keys
+  const STORAGE_PEOPLE = 'evenkeel_people';
+  const STORAGE_EXPENSES = 'evenkeel_expenses';
+  const currencyFormatter = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+
+  // State
+  let people = [];
+  let expenses = [];
+
+  // Load data from localStorage
+  function loadData() {
+    const p = localStorage.getItem(STORAGE_PEOPLE);
+    const e = localStorage.getItem(STORAGE_EXPENSES);
+    try { people = p ? JSON.parse(p) : []; } catch { people = []; }
+    try { expenses = e ? JSON.parse(e) : []; } catch { expenses = []; }
+  }
+  function savePeople() { localStorage.setItem(STORAGE_PEOPLE, JSON.stringify(people)); }
+  function saveExpenses() { localStorage.setItem(STORAGE_EXPENSES, JSON.stringify(expenses)); }
+
+  // Rendering
+  function renderPeople() {
+    const list = document.getElementById('people-list');
+    list.innerHTML = '';
+    if (people.length === 0) {
+      const p = document.createElement('p');
+      p.textContent = 'No people added yet. Add a person to get started.';
+      list.appendChild(p);
+      return;
+    }
+    people.forEach(p => {
+      const li = document.createElement('li');
+      li.dataset.testid = 'person';
+      li.textContent = p.name;
+      list.appendChild(li);
+    });
+  }
+
+  function renderExpenseFormOptions() {
+    const payer = document.getElementById('expense-payer');
+    const splitDiv = document.getElementById('expense-split');
+    const form = document.getElementById('expense-form');
+    payer.innerHTML = '';
+    splitDiv.innerHTML = '';
+
+    if (people.length === 0) {
+      form.querySelectorAll('input, select, button').forEach(el => el.disabled = true);
+      // Show a note once
+      if (!form.querySelector('.note')) {
+        const note = document.createElement('p');
+        note.className = 'note';
+        note.textContent = 'Add people first to record expenses.';
+        note.style.fontStyle = 'italic';
+        form.insertBefore(note, form.firstChild);
+      }
+      return;
+    }
+
+    // Enable form
+    form.querySelectorAll('input, select, button').forEach(el => el.disabled = false);
+    const existingNote = form.querySelector('.note');
+    if (existingNote) existingNote.remove();
+
+    // Populate payer options
+    people.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.textContent = p.name;
+      payer.appendChild(opt);
+    });
+
+    // Create split checkboxes (checked by default)
+    people.forEach((p, i) => {
+      const cbId = `split-${i}`;
+      const label = document.createElement('label');
+      label.htmlFor = cbId;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.id = cbId;
+      cb.value = p.name;
+      cb.checked = true;
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(' ' + p.name));
+      splitDiv.appendChild(label);
+      splitDiv.appendChild(document.createElement('br'));
+    });
+  }
+
+  function renderExpenses() {
+    const list = document.getElementById('expenses-list');
+    list.innerHTML = '';
+    if (expenses.length === 0) {
+      const p = document.createElement('p');
+      p.textContent = 'No expenses recorded yet. Add an expense.';
+      list.appendChild(p);
+      return;
+    }
+    expenses.forEach(exp => {
+      const li = document.createElement('li');
+      li.dataset.testid = 'expense';
+
+      const container = document.createElement('div');
+      container.className = 'expense-item';
+
+      const desc = document.createElement('div');
+      desc.textContent = exp.description;
+      const amt = document.createElement('div');
+      amt.textContent = currencyFormatter.format(exp.amountCents / 100);
+      const payerDiv = document.createElement('div');
+      payerDiv.textContent = `Paid by: ${exp.payer}`;
+      const splitDiv = document.createElement('div');
+      splitDiv.textContent = `Split between: ${exp.splitBetween.join(', ')}`;
+
+      container.appendChild(desc);
+      container.appendChild(amt);
+      container.appendChild(payerDiv);
+      container.appendChild(splitDiv);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.textContent = 'Delete';
+      delBtn.dataset.testid = 'delete-expense';
+      delBtn.addEventListener('click', () => deleteExpense(exp.id));
+      container.appendChild(delBtn);
+
+      li.appendChild(container);
+      list.appendChild(li);
+    });
+  }
+
+  function deleteExpense(id) {
+    expenses = expenses.filter(e => e.id !== id);
+    saveExpenses();
+    renderAll();
+  }
+
+  function computeExpenseShares(exp) {
+    const total = exp.amountCents;
+    const selected = exp.splitBetween;
+    const cnt = selected.length;
+    if (cnt === 0) return {};
+    const base = Math.floor(total / cnt);
+    let leftover = total % cnt;
+    // Order by people array order
+    const ordered = people.filter(p => selected.includes(p.name));
+    const shares = {};
+    for (const person of ordered) {
+      let share = base;
+      if (leftover > 0) {
+        share += 1;
+        leftover--;
+      }
+      shares[person.name] = share;
+    }
+    return shares;
+  }
+
+  function computeBalances() {
+    const map = {};
+    people.forEach(p => {
+      map[p.name] = { paid: 0, share: 0 };
+    });
+    expenses.forEach(exp => {
+      if (map[exp.payer]) map[exp.payer].paid += exp.amountCents;
+      const shares = computeExpenseShares(exp);
+      Object.entries(shares).forEach(([name, share]) => {
+        if (map[name]) map[name].share += share;
+      });
+    });
+    const result = {};
+    Object.entries(map).forEach(([name, { paid, share }]) => {
+      result[name] = paid - share;
+    });
+    return result;
+  }
+
+  function renderBalances() {
+    const list = document.getElementById('balances-list');
+    list.innerHTML = '';
+    const balances = computeBalances();
+    if (people.length === 0) {
+      const p = document.createElement('p');
+      p.textContent = 'Add people to see balances.';
+      list.appendChild(p);
+      return;
+    }
+    people.forEach(p => {
+      const bal = balances[p.name] || 0;
+      const li = document.createElement('li');
+      li.dataset.testid = 'balance';
+      li.dataset.person = p.name;
+      li.dataset.cents = bal.toString();
+      const fmt = currencyFormatter.format(Math.abs(bal) / 100);
+      if (bal > 0) {
+        li.innerHTML = `${p.name}: <span class="balance-positive">Owed ${fmt}</span>`;
+      } else if (bal < 0) {
+        li.innerHTML = `${p.name}: <span class="balance-negative">Owes ${fmt}</span>`;
+      } else {
+        li.textContent = `${p.name}: Settled`;
+      }
+      list.appendChild(li);
+    });
+  }
+
+  function computeTransfers(balances) {
+    const creditors = [];
+    const debtors = [];
+    for (const name in balances) {
+      const cents = balances[name];
+      if (cents > 0) creditors.push({ name, cents });
+      else if (cents < 0) debtors.push({ name, cents: -cents });
+    }
+    creditors.sort((a, b) => b.cents - a.cents);
+    debtors.sort((a, b) => b.cents - a.cents);
+    const transfers = [];
+    let i = 0, j = 0;
+    while (i < creditors.length && j < debtors.length) {
+      const cred = creditors[i];
+      const debt = debtors[j];
+      const amount = Math.min(cred.cents, debt.cents);
+      transfers.push({ from: debt.name, to: cred.name, cents: amount });
+      cred.cents -= amount;
+      debt.cents -= amount;
+      if (cred.cents === 0) i++;
+      if (debt.cents === 0) j++;
+    }
+    return transfers;
+  }
+
+  function renderSettleUp() {
+    const list = document.getElementById('settleup-list');
+    list.innerHTML = '';
+    const balances = computeBalances();
+    const nonZero = Object.entries(balances).filter(([,c]) => c !== 0);
+    if (nonZero.length === 0) {
+      const p = document.createElement('p');
+      p.textContent = 'All balances are settled!';
+      list.appendChild(p);
+      return;
+    }
+    const transfers = computeTransfers(balances);
+    transfers.forEach(t => {
+      const li = document.createElement('li');
+      li.dataset.testid = 'transfer';
+      li.dataset.from = t.from;
+      li.dataset.to = t.to;
+      li.dataset.cents = t.cents.toString();
+      const fmt = currencyFormatter.format(t.cents / 100);
+      li.textContent = `${t.from} pays ${t.to} ${fmt}`;
+      list.appendChild(li);
+    });
+  }
+
+  function renderAll() {
+    renderPeople();
+    renderExpenseFormOptions();
+    renderExpenses();
+    renderBalances();
+    renderSettleUp();
+  }
+
+  // Form handling
+  function initPersonForm() {
+    const form = document.getElementById('person-form');
+    const input = document.getElementById('person-name');
+    const errorDiv = form.querySelector('[data-testid="form-error"]');
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const raw = input.value.trim();
+      if (!raw) {
+        errorDiv.textContent = 'Name cannot be empty.';
+        errorDiv.hidden = false;
+        return;
+      }
+      const duplicate = people.some(p => p.name.toLowerCase() === raw.toLowerCase());
+      if (duplicate) {
+        errorDiv.textContent = 'That name is already on the trip.';
+        errorDiv.hidden = false;
+        return;
+      }
+      errorDiv.hidden = true;
+      people.push({ name: raw });
+      savePeople();
+      input.value = '';
+      renderAll();
+      input.focus();
+    });
+    input.addEventListener('input', () => { errorDiv.hidden = true; });
+  }
+
+  function initExpenseForm() {
+    const form = document.getElementById('expense-form');
+    const descInput = document.getElementById('expense-desc');
+    const amountInput = document.getElementById('expense-amount');
+    const payerSelect = document.getElementById('expense-payer');
+    const splitDiv = document.getElementById('expense-split');
+    const errorDiv = form.querySelector('[data-testid="form-error"]');
+
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const description = descInput.value.trim();
+      const amountStr = amountInput.value.trim();
+      const payer = payerSelect.value;
+      const checked = Array.from(splitDiv.querySelectorAll('input[type="checkbox"]:checked'));
+      const splitNames = checked.map(cb => cb.value);
+
+      if (!description) {
+        errorDiv.textContent = 'Description is required.';
+        errorDiv.hidden = false;
+        return;
+      }
+      if (!amountStr) {
+        errorDiv.textContent = 'Amount is required.';
+        errorDiv.hidden = false;
+        return;
+      }
+      if (!/^\d+(\.\d{1,2})?$/.test(amountStr) || Number(amountStr) <= 0) {
+        errorDiv.textContent = 'Enter a valid amount greater than 0 with up to 2 decimal places.';
+        errorDiv.hidden = false;
+        return;
+      }
+      if (!payer) {
+        errorDiv.textContent = 'Select a payer.';
+        errorDiv.hidden = false;
+        return;
+      }
+      if (splitNames.length === 0) {
+        errorDiv.textContent = 'Select at least one person to split the expense.';
+        errorDiv.hidden = false;
+        return;
+      }
+
+      const amountCents = Math.round(parseFloat(amountStr) * 100);
+      const expense = {
+        id: Date.now() + Math.random(),
+        description,
+        amountCents,
+        payer,
+        splitBetween: splitNames
+      };
+      expenses.unshift(expense);
+      saveExpenses();
+
+      // Reset form (keep split all checked)
+      descInput.value = '';
+      amountInput.value = '';
+      splitDiv.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = true);
+      errorDiv.hidden = true;
+      renderAll();
+      descInput.focus();
+    });
+
+    [descInput, amountInput, payerSelect].forEach(el => {
+      el.addEventListener('input', () => { errorDiv.hidden = true; });
+    });
+    splitDiv.addEventListener('change', () => { errorDiv.hidden = true; });
+  }
+
+  // Init
+  loadData();
+  renderAll();
+  initPersonForm();
+  initExpenseForm();
+</script>
+</body>
+</html>

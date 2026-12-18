@@ -71,6 +71,39 @@ of_setting = lambda s: [r for r in runs.values() if setting(r["id"]) == s]
 of_model = lambda m: [r for r in runs.values() if model(r["id"]) == m]
 efforts_of = lambda m: [e for e in EFFORT_ORDER if of_setting(f"{m}__{e}")]
 
+# Follow-up C (docs/round-two-rules.md, decided 2026-12-17 before its data). October's Opus 5.5 can no longer be used,
+# so the current ranking takes Opus 5.5's 30 schedule pairs from its December apps: each October app (r01-r05) swapped
+# for a December one (r06-r10) against the same opponent app, judged in results/even-keel-opus-dec. The December
+# verdicts are relabelled to the October app's slot, so the schedule, pair keys and app resampling work unchanged
+# (in the resampling a slot's draw count then covers the October app's effort pairs and the December app's
+# cross-model pairs together). Only SCHEDULE changes. SCHEDULE_OCTOBER keeps the round's apps for the decision rules,
+# the home-bias numbers and figure 3. Per-vote agreement with Ian (JV, VOTED) and the ballot stay on the round's apps;
+# rankings set beside Ian's (figures 1 and 5, the judges-vs-Ian rank correlation) use SCHEDULE. Cost per app at high
+# for Opus 5.5 and Sonnet 5.5 comes from their December apps (results/even-keel-drift). OPUS_APPS=october gives
+# the round's numbers.
+import os, re
+OPUS_DEC_EXP = "even-keel-opus-dec"
+_dec_pairs = read(RESULTS / OPUS_DEC_EXP / "pairs.json", {"votes": []})["votes"]
+_dec_keys = {tuple(sorted((p["replaces"], p["b"]))) for p in _dec_pairs}
+_slot = lambda r: re.sub(r"__r(\d+)$", lambda mm: f"__r{int(mm.group(1)) - 5:02d}", r) if r.startswith("opus-5-5__high__") else r
+def _relabel(v):
+    lo, hi = sorted((_slot(v["lo"]), _slot(v["hi"])))
+    return {**v, "lo": lo, "hi": hi, "winner": _slot(v["winner"]), "december": True}
+JV_DEC = {j: [_relabel(v) for v in verdicts(load_judgments(OPUS_DEC_EXP, j)) if v["orders"] == 2] for j in JUDGES}
+OPUS_DEC_COMPLETE = bool(_dec_keys) and all(_dec_keys <= {pair_key(v) for v in JV_DEC[j]} for j in JUDGES)
+OPUS_DECEMBER = OPUS_DEC_COMPLETE and os.environ.get("OPUS_APPS") != "october"
+SCHEDULE_OCTOBER = SCHEDULE
+if OPUS_DECEMBER:
+    _sub = {j: {pair_key(v): v for v in JV_DEC[j] if pair_key(v) in _dec_keys} for j in JUDGES}
+    SCHEDULE = {j: [_sub[j].get(pair_key(v), v) for v in vs] for j, vs in SCHEDULE.items()}
+_dec_runs = load_runs("even-keel-drift")
+def cost_high(m):
+    """Median cost per app at standard prices at high effort (default for models without effort levels)."""
+    e = "high" if of_setting(f"{m}__high") else "default"
+    if OPUS_DECEMBER and m in ("opus-5-5", "sonnet-5-5"):
+        return st.median(r["cost_std"] for i, r in _dec_runs.items() if i.startswith(f"{m}__high__") and int(i[-2:]) >= 6)
+    return st.median(r["cost_std"] for r in of_setting(f"{m}__{e}"))
+
 
 def model_rates(vs):
     """{model: (share of cross-model comparisons won, comparisons)}; ties count half."""
