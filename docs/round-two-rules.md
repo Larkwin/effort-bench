@@ -87,3 +87,16 @@ its data exists. Neither can change a verdict of rules 1 to 5.
   95% interval from resampling each side's apps. If the interval leaves out 50%, the write-up says that model's apps
   changed since October, in which direction, and that the round's Claude results use October's apps. If it includes
   50%, it says no change was detected with five apps a side, not that there was none. Ian does not vote on these pairs.
+
+### How the follow-ups came out (Dec 17)
+
+- **A.** Run in full: every judge compared every new pair, with no errors. Under the schedule's existing rule
+  (pairs Ian voted on in round one stay out), each model has 26 or 27 effort pairs. The higher level's share,
+  mean of the five judges with its 95% interval: Sonnet 5.5 88% (75 to 98%), Fable 5.1 79% (61 to 94%),
+  Haiku 5.5 79% (57 to 92%), Opus 5.5 79% (51 to 94%). They were 88%, 73%, 75% and 88% on 10 to 12 pairs.
+  The cross-model numbers did not change.
+- **B.** All ten new apps arrived complete, passed all 15 tests and used the same prompt. Each judge compared
+  all 25 pairs a model in both orders (`python3 analysis/drift_numbers.py`). Opus 5.5: December's apps won 75%,
+  95% interval 55 to 92%, so its apps changed since October, for the better by the judges, and the round's
+  Opus 5.5 results use October's apps. Sonnet 5.5: 40%, interval 14 to 70%, so no change was detected with
+  five apps a side.
