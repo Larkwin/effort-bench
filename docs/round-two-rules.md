@@ -100,3 +100,20 @@ its data exists. Neither can change a verdict of rules 1 to 5.
   95% interval 55 to 92%, so its apps changed since October, for the better by the judges, and the round's
   Opus 5.5 results use October's apps. Sonnet 5.5: 40%, interval 14 to 70%, so no change was detected with
   five apps a side.
+
+## Follow-up C, decided on Dec 17, before its data: Opus 5.5 in the ranking on its December apps
+
+- **Why:** follow-up B found Opus 5.5's December apps better than October's, and October's Opus 5.5 can no longer be
+  used. Ian asked for the costs and comparisons to be as current as possible.
+- **What:** the ranking's 30 cross-model pairs for Opus 5.5 are judged again, each October app swapped for a December
+  one (r01 to r06, ..., r05 to r10) against the same opponent apps, in both orders, by all five judges
+  (`results/even-keel-opus-dec`, `pairs.json`).
+- **Reported:** Opus 5.5's share of those 30 pairs, the mean of the five judges with a 95% interval from resampling the
+  apps, next to October's share of the same pairs.
+- **Used in the write-up:** the current ranking (the models figure, the short answer, the cost figure and its
+  correlations, and the Arena comparison) uses these verdicts in place of October's Opus 5.5 ones, including each
+  other model's two pairs against Opus 5.5. The October-based numbers are kept in a note. Cost per app at high for
+  Opus 5.5 and Sonnet 5.5 uses their December apps. Sonnet 5.5's December apps are not judged against the field:
+  its drift check found no change.
+- **Unchanged:** rules 1 to 5 keep their verdicts, computed on the round's apps as fixed. Opus 5.5's effort results
+  stay on October's apps, since only high-effort apps were made in December.
