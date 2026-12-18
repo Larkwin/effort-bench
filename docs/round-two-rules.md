@@ -117,3 +117,10 @@ its data exists. Neither can change a verdict of rules 1 to 5.
   its drift check found no change.
 - **Unchanged:** rules 1 to 5 keep their verdicts, computed on the round's apps as fixed. Opus 5.5's effort results
   stay on October's apps, since only high-effort apps were made in December.
+
+### How follow-up C came out (Dec 17)
+
+Run in full: every judge compared all 30 pairs in both orders, with no errors. On its December apps Opus 5.5 won
+97% of the pairs (the judges 93 to 100%; 95% interval 94 to 100%), against 81% for its October apps on the same
+pairs (75 to 88%). In the current ranking it is first with every judge; Fable 5.2 is second at 87%. Rules 1 to 5
+and the home-bias numbers are unchanged (checked against `OPUS_APPS=october`).
