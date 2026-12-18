@@ -59,14 +59,14 @@ for a, b in itertools.combinations(JUDGES, 2):
     sh = [k for k in da if "tie" not in (da[k], db[k])]
     print(f"  {JUDGE_LABEL[a]} and {JUDGE_LABEL[b]} picked the same app in {sum(da[k] == db[k] for k in sh)}/{len(sh)} = {pct(sum(da[k] == db[k] for k in sh) / len(sh))} of schedule pairs where both picked a side")
 
-head("Does a judge favour its own model? (schedule, cross-model; the round's apps, as rule 3 uses)")
+head("Does a judge favour its own model? (schedule, cross-model; own-model lines on the round's apps, as rule 3 uses; groups current)")
 rates_oct = {j: model_rates(SCHEDULE_OCTOBER[j]) for j in JUDGES}
 for j in JUDGES:
     m = JUDGE_MODEL[j]; own = rates_oct[j][m][0]; others = [rates_oct[k][m][0] for k in JUDGES if k != j]
     print(f"{VLABEL[m]:12} own judge {pct(own)}, the others {', '.join(pct(x) for x in others)} (mean {pct(st.mean(others))}), difference {100 * (own - st.mean(others)):+.0f} points")
-print("Anthropic models as a group:", {JUDGE_LABEL[j]: pct(vend(SCHEDULE_OCTOBER[j])["Anthropic"][0]) for j in JUDGES})
-print("OpenAI models as a group:  ", {JUDGE_LABEL[j]: pct(vend(SCHEDULE_OCTOBER[j])["OpenAI"][0]) for j in JUDGES})
-print("Google models as a group:  ", {JUDGE_LABEL[j]: pct(vend(SCHEDULE_OCTOBER[j])["Google"][0]) for j in JUDGES})
+print("Anthropic models as a group:", {JUDGE_LABEL[j]: pct(vend(SCHEDULE[j])["Anthropic"][0]) for j in JUDGES})
+print("OpenAI models as a group:  ", {JUDGE_LABEL[j]: pct(vend(SCHEDULE[j])["OpenAI"][0]) for j in JUDGES})
+print("Google models as a group:  ", {JUDGE_LABEL[j]: pct(vend(SCHEDULE[j])["Google"][0]) for j in JUDGES})
 
 head("Agreement with Ian's new votes (pairs where the judge picked a side)")
 for j in JUDGES:

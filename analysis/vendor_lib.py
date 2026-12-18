@@ -76,8 +76,9 @@ efforts_of = lambda m: [e for e in EFFORT_ORDER if of_setting(f"{m}__{e}")]
 # for a December one (r06-r10) against the same opponent app, judged in results/even-keel-opus-dec. The December
 # verdicts are relabelled to the October app's slot, so the schedule, pair keys and app resampling work unchanged
 # (in the resampling a slot's draw count then covers the October app's effort pairs and the December app's
-# cross-model pairs together). Only SCHEDULE changes. SCHEDULE_OCTOBER keeps the round's apps: the decision rules
-# use it, as do the ballot, the votes and anything else compared with Ian's calls (JV, VOTED). Cost per app at high
+# cross-model pairs together). Only SCHEDULE changes. SCHEDULE_OCTOBER keeps the round's apps for the decision rules,
+# the home-bias numbers and figure 3. Per-vote agreement with Ian (JV, VOTED) and the ballot stay on the round's apps;
+# rankings set beside Ian's (figures 1 and 5, the judges-vs-Ian rank correlation) use SCHEDULE. Cost per app at high
 # for Opus 5.5 and Sonnet 5.5 comes from their December apps (results/even-keel-drift). OPUS_APPS=october gives
 # the round's numbers.
 import os, re
